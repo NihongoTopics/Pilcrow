@@ -1,0 +1,19 @@
+.DS_Store
+
+# Made by the build scripts and Swift Package Manager.
+/build/
+/App/.build/
+/App/Sources/AnkiCore/Generated/
+/bridge/target/
+
+# Made by Xcode when it opens the package.
+.swiftpm/
+xcuserdata/
+
+# Claude Code's instructions and local settings.
+/CLAUDE.md
+/CLAUDE.local.md
+/.claude/
+
+# Documentation downloaded for reference while working (Apple's HIG and the like); not part of Pilcrow.
+/References/

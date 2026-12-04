@@ -1,0 +1,14 @@
+[package]
+name = "ankibridge"
+description = "C interface to Anki's Rust core, for the Swift app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+# Anki's own macOS builds use native-tls (see vendor/anki/build/configure/src/rust.rs).
+anki = { path = "../../vendor/anki/rslib", features = ["native-tls"] }

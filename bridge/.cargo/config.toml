@@ -1,0 +1,8 @@
+[env]
+# anki_proto writes the protobuf descriptor set here, rslib reads it back, and
+# codegen turns it into Swift. Pinning the path lets all three agree.
+DESCRIPTORS_BIN = { value = "target/anki_descriptors.bin", relative = true }
+PROTOC = "/opt/homebrew/bin/protoc"
+# Match the app's minimum macOS (App/Package.swift), so the C code that some
+# crates compile (SQLite, zstd, blake3) isn't built for the newer host version.
+MACOSX_DEPLOYMENT_TARGET = "26.0"

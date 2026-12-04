@@ -1,0 +1,5 @@
+module AnkiBridgeC {
+    header "../../../bridge/ankibridge/include/ankibridge.h"
+    link "ankibridge"
+    export *
+}

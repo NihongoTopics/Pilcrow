@@ -1,0 +1,47 @@
+{
+  "fill": {
+    "linear-gradient": [
+      "extended-srgb:0.98824,0.98824,0.97647,1.00000",
+      "extended-srgb:0.87843,0.87059,0.83922,1.00000"
+    ],
+    "orientation": {
+      "start": {
+        "x": 0.5,
+        "y": 0
+      },
+      "stop": {
+        "x": 0.5,
+        "y": 1
+      }
+    }
+  },
+  "groups": [
+    {
+      "layers": [
+        {
+          "fill-specializations": [
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "extended-srgb:0.96078,0.95686,0.93725,1.00000"
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "extended-srgb:0.96078,0.95686,0.93725,1.00000"
+              }
+            }
+          ],
+          "image-name": "glyph.svg",
+          "name": "glyph"
+        }
+      ]
+    }
+  ],
+  "supported-platforms": {
+    "squares": [
+      "macOS"
+    ]
+  }
+}

@@ -1,0 +1,28 @@
+# Rust side of Pilcrow: a C interface over Pilcrow's copy of Anki's core
+# (vendor/anki/rslib) and the generator that writes the matching Swift
+# service methods. Pilcrow doesn't sync, so it has no sync server.
+#
+# This is a separate workspace from vendor/anki. Cargo.lock started as a copy
+# of Anki's, so the core builds with the same dependency versions.
+
+[workspace]
+members = ["ankibridge", "codegen"]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+publish = false
+
+# Same idea as Anki's own workspace: optimise dependencies even in debug builds,
+# and keep debug info off so the static library stays small.
+[profile.dev.package."*"]
+opt-level = 1
+debug = 0
+
+# What runs during the build (proc macros, build scripts) isn't stripped: on
+# macOS 27, a dylib that rustc has stripped (with Xcode's strip) fails to load
+# ("mis-aligned LINKEDIT string pool"), and so does the build.
+[profile.release.build-override]
+strip = "none"

@@ -1,0 +1,350 @@
+import AnkiCore
+import Foundation
+
+/// What the browser shows, apart from the state it is in (BrowserModel): the sidebar's rows and
+/// Settings ▸ Sidebar's items, a list's views, the rows of each table, and the sorts kept for them.
+extension BrowserModel {
+    /// The views of a list (View ▸ as Paragraphs … as Types), as Music's View menu has as Songs,
+    /// as Albums, as Artists, as Composers and as Genres for a playlist. Each lists what it is named
+    /// for: the list's paragraph cards; the documents they belong to, as Albums lists the albums of
+    /// the songs; and those documents' authors, subjects, classifications, websites or types, as
+    /// Artists lists the artists, in the fields' order (IRInfoField).
+    enum ListView: String, CaseIterable {
+        case paragraphs, documents, authors, subjects, classifications, websites, types
+
+        static let allCases: [ListView] = [.paragraphs, .documents] + IRInfoField.allCases.map(ListView.init)
+
+        /// The view that lists a field's values.
+        init(_ field: IRInfoField) {
+            switch field {
+            case .author: self = .authors
+            case .subject: self = .subjects
+            case .classification: self = .classifications
+            case .website: self = .websites
+            case .type: self = .types
+            }
+        }
+
+        /// What the view lists of the documents.
+        var field: IRInfoField? {
+            switch self {
+            case .paragraphs, .documents: nil
+            case .authors: .author
+            case .subjects: .subject
+            case .classifications: .classification
+            case .websites: .website
+            case .types: .type
+            }
+        }
+
+        /// Its menu item, "as Documents", as Music's "as Albums".
+        var title: String {
+            "as " + (field.map { SidebarOption($0).title } ?? (self == .paragraphs ? "Paragraphs" : "Documents"))
+        }
+    }
+
+    /// An author, subject, classification, website or type of the list's documents, as Music's
+    /// playlist as Artists lists the playlist's artists.
+    struct InfoRow: Identifiable {
+        let name: String
+        var id: String { name }
+
+        /// The comparator the Name column's header makes, by its customization ID, for saving sorts.
+        static var sortColumns: [String: KeyPathComparator<InfoRow>] {
+            ["name": .init(\.name, comparator: .localizedStandard)]
+        }
+    }
+
+    /// A document in the list or a Tier, with what its columns show and sort
+    /// by. What it doesn't have sorts first: an empty text, or -1 for
+    /// percentages not read yet.
+    struct TitleRow: Identifiable {
+        let document: IRDocument
+        let progress: IRDocumentProgress?
+        /// When the last studied of its cards was studied; none if none was, which sorts as studied before all the others.
+        let lastStudied: Date?
+        var id: String { document.id }
+        var text: String { document.title }
+        var progressValue: Int { progress?.progress ?? -1 }
+        var comprehension: Int { progress?.comprehension ?? -1 }
+        var health: Int { progress?.health ?? -1 }
+        /// Its leeches, for the mark before its title (LeechMark); none while its cards aren't read.
+        var leeches: Int { progress?.leeches ?? 0 }
+        var date: String { document.date ?? "" }
+        var author: String { document.author ?? "" }
+        var classification: String { document.classification ?? "" }
+        var subject: String { document.subject ?? "" }
+        var type: String { document.type ?? "" }
+        var created: Date { document.created ?? .distantPast }
+        var lastStudiedValue: Date { lastStudied ?? .distantPast }
+
+        /// The sort a list's documents have until a column header is clicked, the
+        /// documents' side of its Paragraphs' sort: Recently Studied's by Last
+        /// Studied, the most recent first; every other list's by Date Created,
+        /// the oldest first. Tiers' rows aren't sorted.
+        static func defaultSort(of item: SidebarItem) -> [KeyPathComparator<TitleRow>] {
+            switch item {
+            case .recentlyStudied: [KeyPathComparator(\.lastStudiedValue, order: .reverse)]
+            case .tiers: []
+            default: [sortColumns["created"]!]
+            }
+        }
+
+        /// The comparator each column's header makes, by the column's
+        /// customization ID (BrowserView's titleTable), for saving sorts.
+        static var sortColumns: [String: KeyPathComparator<TitleRow>] {
+            [
+                "text": .init(\.text, comparator: .localizedStandard), "progress": .init(\.progressValue),
+                "comprehension": .init(\.comprehension), "health": .init(\.health), "date": .init(\.date, comparator: .localizedStandard),
+                "author": .init(\.author, comparator: .localizedStandard),
+                "classification": .init(\.classification, comparator: .localizedStandard),
+                "subject": .init(\.subject, comparator: .localizedStandard),
+                "type": .init(\.type, comparator: .localizedStandard), "created": .init(\.created),
+                "lastStudied": .init(\.lastStudiedValue),
+            ]
+        }
+    }
+
+    /// A paragraph card in Paragraphs or on a document's page, with what its
+    /// columns show and sort by; its ID is the list's selection's. A number
+    /// not read yet sorts last, as does the due date of a new card; one never
+    /// studied sorts as studied before all the others.
+    struct ParagraphRow: Identifiable {
+        let id: String
+        /// Its number in its document, as the document's page numbers its paragraph cards.
+        let number: Int?
+        let card: IRBrowserCard
+        /// Its bookmark: on itself, on a card made from its paragraph only, or none.
+        let bookmark: IRBookmarkState
+        /// The leeches among its cards (itself and the cards made from its paragraph), for the mark before its text.
+        let leeches: Int
+        /// Whether Anki would study one of its cards (itself or one made from its paragraph): not
+        /// all suspended or buried. Study is for these.
+        let isStudiable: Bool
+        /// When the last studied of its cards (itself or one made from its paragraph) was studied.
+        let lastStudied: Date?
+        var numberValue: Int { number ?? .max }
+        var lastStudiedValue: Date { lastStudied ?? .distantPast }
+        var text: String { card.title }
+        var due: Date { card.due ?? .distantFuture }
+        var created: Date { card.created }
+
+        /// The comparator each column's header makes, by the column's
+        /// customization ID (BrowserView's paragraphTable), for saving sorts.
+        static var sortColumns: [String: KeyPathComparator<ParagraphRow>] {
+            [
+                "bookmark": .init(\.bookmark), "paragraphNumber": .init(\.numberValue), "text": .init(\.text, comparator: .localizedStandard),
+                "due": .init(\.due), "created": .init(\.created),
+                "lastStudied": .init(\.lastStudiedValue),
+            ]
+        }
+
+        /// The sort a list's Paragraphs has until a column header is clicked:
+        /// Recently Studied's by Last Studied, the most recent first; every
+        /// other list's by Date Created, the oldest first, which keeps each
+        /// document's paragraph cards together, in the order import made them.
+        static func defaultSort(of item: SidebarItem) -> [KeyPathComparator<ParagraphRow>] {
+            switch item {
+            case .recentlyStudied: [KeyPathComparator(\.lastStudiedValue, order: .reverse)]
+            case .today, .bookmarks, .reminders, .dossier, .collection, .info: [sortColumns["created"]!]
+            case .tiers: []
+            }
+        }
+    }
+
+    /// The sidebar's rows: Today, Recently Studied (the paragraph cards of the
+    /// cards studied last), Bookmarks (the paragraph cards with a
+    /// bookmark), Reminders (the documents with a reminder), Collection (every document) and Tiers at the top, the dossiers under Dossiers, the
+    /// authors under Authors, and so on for Subjects, Classifications, Websites and Types (IRInfoField).
+    enum SidebarItem: Hashable {
+        case today
+        case recentlyStudied
+        case bookmarks
+        /// The documents that have a reminder (File ▸ Set Reminder…), with all their cards.
+        case reminders
+        case dossier(String)
+        /// The documents whose info has the value for the field: an author's, a classification's.
+        case info(IRInfoField, String)
+        case collection
+        case tiers
+
+        /// What its sorts are saved under.
+        var storageKey: String {
+            switch self {
+            case .today: "today"
+            case .recentlyStudied: "recentlyStudied"
+            case .bookmarks: "bookmarks"
+            case .reminders: "reminders"
+            case .dossier(let id): "dossier \(id)"
+            case .info(let field, let name): "\(field.rawValue) \(name)"
+            // Collection's sorts are kept under its old name, All Documents.
+            case .collection: "allDocuments"
+            case .tiers: "tiers"
+            }
+        }
+
+        /// What Show List Statistics shows: Collection's, a dossier's, an author's, a subject's,
+        /// a classification's, a website's or a type's documents together; none for the lists of cards and Tiers.
+        var statisticsSubject: IRStatisticsSubject? {
+            switch self {
+            case .collection: .collection
+            case .dossier(let id): .dossier(id)
+            case .info(let field, let name): .info(field, name)
+            case .today, .recentlyStudied, .bookmarks, .reminders, .tiers: nil
+            }
+        }
+    }
+
+    /// An item of Settings ▸ Sidebar, which shows or hides it: a row at the top, or a section
+    /// with all its rows, as Finder's Settings ▸ Sidebar has one for each of its rows and one
+    /// for its Tags section (Recent Tags).
+    enum SidebarOption: String {
+        case today, recentlyStudied, bookmarks, reminders, collection, tiers
+        case dossiers, authors, subjects, classifications, websites, types
+
+        /// The sections, as Settings ▸ Sidebar lists them under the rows at the top: Dossiers, then the fields'.
+        static let sections: [SidebarOption] = [.dossiers] + IRInfoField.allCases.map(SidebarOption.init)
+
+        init(_ item: SidebarItem) {
+            switch item {
+            case .today: self = .today
+            case .recentlyStudied: self = .recentlyStudied
+            case .bookmarks: self = .bookmarks
+            case .reminders: self = .reminders
+            case .collection: self = .collection
+            case .tiers: self = .tiers
+            case .dossier: self = .dossiers
+            case .info(let field, _): self.init(field)
+            }
+        }
+
+        /// The section of a field's values.
+        init(_ field: IRInfoField) {
+            switch field {
+            case .author: self = .authors
+            case .subject: self = .subjects
+            case .classification: self = .classifications
+            case .website: self = .websites
+            case .type: self = .types
+            }
+        }
+
+        /// The row's name, or the section's heading.
+        var title: String {
+            switch self {
+            case .today: "Today"
+            case .recentlyStudied: "Recently Studied"
+            case .bookmarks: "Bookmarks"
+            case .reminders: "Reminders"
+            case .collection: "Collection"
+            case .tiers: "Tiers"
+            case .dossiers: "Dossiers"
+            case .authors: "Authors"
+            case .subjects: "Subjects"
+            case .classifications: "Classifications"
+            case .websites: "Websites"
+            case .types: "Types"
+            }
+        }
+
+        /// The row's symbol in the sidebar (BrowserView), or its rows' for a section; Today's
+        /// there has the day's date on its calendar. An author has a person; a subject,
+        /// classification or type, the circle of a tag with no color in Finder's Tags, as each is a name
+        /// given to documents; a website, the globe of Safari's websites in its Settings.
+        var symbol: String {
+            switch self {
+            case .today: "calendar"
+            case .recentlyStudied: "clock"
+            case .bookmarks: "bookmark"
+            case .reminders: "bell"
+            case .collection: "books.vertical"
+            case .tiers: "square.3.layers.3d"
+            case .dossiers: "folder"
+            case .authors: "person"
+            case .subjects, .classifications, .types: "circle"
+            case .websites: "globe"
+            }
+        }
+
+        /// What Settings ▸ Sidebar hides to begin with: Websites, as Finder's Settings ▸ Sidebar
+        /// leaves some of its items unchecked; most documents of a collection may come from files.
+        static let hiddenAtFirst: Set<SidebarOption> = [.websites]
+
+        /// The options kept under a key of the user defaults from one launch to the next
+        /// (CollectionModel's collapsedSidebarSections).
+        static func saved(_ key: String) -> Set<SidebarOption> {
+            Set((UserDefaults.standard.stringArray(forKey: key) ?? []).compactMap(SidebarOption.init(rawValue:)))
+        }
+
+        static func save(_ options: Set<SidebarOption>, _ key: String) {
+            UserDefaults.standard.set(options.map(\.rawValue).sorted(), forKey: key)
+        }
+
+        /// What Settings ▸ Sidebar hides, kept as what was hidden of the items shown at first and
+        /// what was shown of those hidden at first, so an item added later starts as it should.
+        static var savedHidden: Set<SidebarOption> {
+            saved("hiddenSidebarItems").union(hiddenAtFirst.subtracting(saved("shownSidebarItems")))
+        }
+
+        static func saveHidden(_ hidden: Set<SidebarOption>) {
+            save(hidden.subtracting(hiddenAtFirst), "hiddenSidebarItems")
+            save(hiddenAtFirst.subtracting(hidden), "shownSidebarItems")
+        }
+    }
+}
+
+/// The lists' sorts, kept in the app's storage (UserDefaults) from one launch
+/// to the next: for each list, its comparators in order, each as its column's
+/// customization ID and its direction, since a comparator itself can't be
+/// saved. A column not known any longer is left out.
+enum SavedSorts {
+    struct Sort: Codable {
+        let column: String
+        let ascending: Bool
+    }
+
+    static func load<Row>(_ key: String, _ columns: [String: KeyPathComparator<Row>]) -> [String: [KeyPathComparator<Row>]] {
+        guard let data = UserDefaults.standard.data(forKey: key),
+            let saved = try? JSONDecoder().decode([String: [Sort]].self, from: data)
+        else { return [:] }
+        // A list sorted only by a column that is gone (New Card Number) has its default sort again,
+        // not the list's own order, which an empty sort means.
+        return saved.compactMapValues { sorts in
+            let comparators = sorts.compactMap { sort in
+                columns[sort.column].map { column in
+                    var comparator = column
+                    comparator.order = sort.ascending ? .forward : .reverse
+                    return comparator
+                }
+            }
+            return comparators.isEmpty && !sorts.isEmpty ? nil : comparators
+        }
+    }
+
+    static func save<Row>(_ sorts: [String: [KeyPathComparator<Row>]], _ key: String, _ columns: [String: KeyPathComparator<Row>]) {
+        let saved = sorts.mapValues { comparators in
+            comparators.compactMap { comparator in
+                columns.first { $0.value.keyPath == comparator.keyPath }.map {
+                    Sort(column: $0.key, ascending: comparator.order == .forward)
+                }
+            }
+        }
+        UserDefaults.standard.set(try? JSONEncoder().encode(saved), forKey: key)
+    }
+}
+
+extension Array {
+    /// Sorted by the comparators, the first deciding first; elements they
+    /// find alike keep their order. No comparators, as it is.
+    func stablySorted<Comparator: SortComparator>(using comparators: [Comparator]) -> [Element]
+    where Comparator.Compared == Element {
+        guard !comparators.isEmpty else { return self }
+        return enumerated().sorted { a, b in
+            for comparator in comparators {
+                let order = comparator.compare(a.element, b.element)
+                if order != .orderedSame { return order == .orderedAscending }
+            }
+            return a.offset < b.offset
+        }.map(\.element)
+    }
+}

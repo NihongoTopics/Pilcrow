@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<meta name="description" content="How Pilcrow decides when a card comes back, and the values it schedules with.">
+	<meta name="keywords" content="SM-2, scheduler, algorithm, interval, ease, learning steps, relearning, lapse, leech, fuzz, spread, load balancing">
+	<link rel="stylesheet" href="../../Shared/sty/help.css">
+	<title>How cards are scheduled</title>
+</head>
+<body>
+<main>
+	<h1>How cards are scheduled</h1>
+	<p class="lead">Pilcrow decides when each card comes back with the SM-2 algorithm, from your rating, the card’s interval and its ease. Cards come back after weeks, not minutes.</p>
+
+	<h2>The values Pilcrow schedules with</h2>
+	<p>Pilcrow schedules every card with these values.</p>
+	<table>
+		<thead><tr><th>Name</th><th>Value</th><th>What it does</th></tr></thead>
+		<tbody>
+			<tr><td>Learning steps</td><td>7 days</td><td>How long a new card waits after Not Yet before you see it again</td></tr>
+			<tr><td>Graduating interval</td><td>47 days</td><td>A card’s first interval after Good on its last learning step</td></tr>
+			<tr><td>Easy interval</td><td>337 days</td><td>A card’s first interval after Easy while it is learning</td></tr>
+			<tr><td>Starting ease</td><td>150%</td><td>A card’s ease when it leaves its learning steps</td></tr>
+			<tr><td>Interval modifier</td><td>0.80</td><td>Multiplies every review interval</td></tr>
+			<tr><td>Hard interval</td><td>0.99</td><td>Multiplies the interval when you rate a review Hard</td></tr>
+			<tr><td>Easy bonus</td><td>2.00</td><td>Multiplies the interval further when you rate a review Easy</td></tr>
+			<tr><td>Relearning steps</td><td>7, 11, 13 days</td><td>The steps a card goes through after Not Yet on a review</td></tr>
+			<tr><td>New interval</td><td>0.00</td><td>How much of its interval a card keeps after Not Yet on a review</td></tr>
+			<tr><td>Minimum interval</td><td>17 days</td><td>The least interval a card gets after Not Yet on a review</td></tr>
+			<tr><td>Leech threshold</td><td>3 lapses</td><td>When a card that keeps lapsing becomes a leech</td></tr>
+			<tr><td>Leech action</td><td>Suspend</td><td>What happens to a leech</td></tr>
+			<tr><td>Review sort order</td><td>Due date, then random</td><td>Reviews you missed on earlier days come first, and the rest come in random order</td></tr>
+			<tr><td>Bury new, review and interday learning siblings</td><td>On</td><td>Other cards of the same note wait until the next day</td></tr>
+		</tbody>
+	</table>
+	<p>Each Tier has its own daily limits. Tier 1 allows 128 new cards a day, each Tier after it allows half as many, and Tier 8 allows 1. Every Tier allows 128 cards a day, new cards and reviews together. Pilcrow studies the Tiers together, as many cards as they allow in all. The reviews come first, and new cards fill only what the reviews leave. The study limit multiplier scales every limit each day (see <a href="study-more-or-fewer-cards-each-day.html">Study more or fewer cards each day</a>).</p>
+
+	<h2>New cards and learning</h2>
+	<p>Pilcrow has one learning step of 7 days. When you study a new card, your rating does this:</p>
+	<ul>
+		<li><strong>Not Yet:</strong> You see the card again in 7 days, still learning, with the same four ratings.</li>
+		<li><strong>Hard:</strong> You see the card again in 8 days, still learning. Hard waits half as long again as the step, but at most a day longer.</li>
+		<li><strong>Good:</strong> The card graduates with an interval of 47 days.</li>
+		<li><strong>Easy:</strong> The card graduates with an interval of 337 days.</li>
+	</ul>
+	<p>A card that graduates starts with an ease of 150%.</p>
+
+	<h2>Reviews</h2>
+	<p>When you review a card on the day it is due, with interval <math><mi>I</mi></math> and ease <math><mi>E</mi></math>, its next interval is</p>
+	<table>
+		<thead><tr><th>Rating</th><th>Next interval</th><th>Ease</th></tr></thead>
+		<tbody>
+			<tr><td>Hard</td><td><math><mi>I</mi><mo>×</mo><mn>0.99</mn><mo>×</mo><mn>0.80</mn></math>, at least 1 day</td><td>15 points lower</td></tr>
+			<tr><td>Good</td><td><math><mi>I</mi><mo>×</mo><mi>E</mi><mo>×</mo><mn>0.80</mn></math>, at least <math><mi>I</mi><mo>+</mo><mn>1</mn></math> days</td><td>unchanged</td></tr>
+			<tr><td>Easy</td><td><math><mi>I</mi><mo>×</mo><mi>E</mi><mo>×</mo><mn>2.00</mn><mo>×</mo><mn>0.80</mn></math>, at least a day longer than Good’s</td><td>15 points higher</td></tr>
+		</tbody>
+	</table>
+	<p>Ease never goes below 130%. With the starting ease of 150%, Good multiplies the interval by 1.2 (<math><mn>1.5</mn><mo>×</mo><mn>0.8</mn></math>), and Easy by 2.4. Hard shortens the interval to about four fifths and lowers the ease, so a later Good lengthens the interval less.</p>
+	<p>When you review a card late, Good adds half the days it is late to <math><mi>I</mi></math> before multiplying, and Easy adds all of them. A card you still know after a longer wait gets credit for the wait.</p>
+
+	<h2>Lapses: Not Yet on a review</h2>
+	<p>When you rate a review card Not Yet, it lapses:</p>
+	<ul>
+		<li>Its ease goes down by 20 points, to no less than 130%.</li>
+		<li>Its interval after relearning will be 17 days. The card keeps nothing of its old interval (New interval is 0.00), so it gets the Minimum interval.</li>
+		<li>It goes through the relearning steps of 7, 11 and 13 days. Good moves the card to the next step, Not Yet moves it back to the first, and Hard repeats the step. On the first step, Hard waits 9 days.</li>
+		<li>Good on the last step makes it a review card again, with the 17-day interval. Easy on any step does so at once, with a day more.</li>
+	</ul>
+	<p>At its third lapse a card becomes a leech. Pilcrow suspends a leech, so it no longer comes up for study. The browser marks the leech, its paragraph card and its document (see “Find leeches” in <a href="browse-your-documents.html">Browse your documents</a>).</p>
+
+	<h2>Spreading the reviews</h2>
+	<p>Pilcrow makes each interval of 3 days or more a little longer or shorter, so cards studied together don’t all come back on the same day. The range is a day either way, plus 15% of the days between 2.5 and 7, 10% of the days between 7 and 20, and 5% of the days beyond 20. For an interval of 47 days, the range is about 4 days either way. For 337 days, it’s about 19. For an interval of up to 90 days, Pilcrow picks a day in the range at random, and favors a day with fewer reviews and without another card of the same note. For a longer interval, every day in the range is equally likely.</p>
+
+	<h2>An example</h2>
+	<p>Suppose you rate a paragraph card Good every time, on the day it is due. Without the spread, the card gets these intervals:</p>
+	<ol>
+		<li>First study: The card graduates with an interval of 47 days.</li>
+		<li>Next review, 47 days later: <math><mn>47</mn><mo>×</mo><mn>1.5</mn><mo>×</mo><mn>0.8</mn><mo>≈</mo><mn>56</mn></math> days.</li>
+		<li>Next review, 56 days later: <math><mn>56</mn><mo>×</mo><mn>1.2</mn><mo>≈</mo><mn>67</mn></math> days. The card is now mature (see <a href="mature-and-young.html">Mature and young cards</a>) and counts toward Comprehension.</li>
+	</ol>
+	<p>If you rate it Not Yet at the third review instead, it relearns over 7, 11 and 13 days and comes back as a review card with an interval of 17 days and an ease of 130%.</p>
+
+	<p class="related">See also: <a href="mature-and-young.html">Mature and young cards</a> · <a href="rate-cards.html">Rate cards</a></p>
+</main>
+</body>
+</html>

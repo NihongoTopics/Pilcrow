@@ -1,0 +1,4 @@
+[toolchain]
+# Keep in step with vendor/anki/rust-toolchain.toml.
+channel = "1.97.1"
+profile = "minimal"

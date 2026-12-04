@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<meta name="description" content="Scale every Tier’s daily limits with the study limit multiplier in Settings, which can follow your collection’s Health.">
+	<meta name="keywords" content="settings, limit, daily limit, multiplier, health, exponent, more cards, fewer cards, new cards per day, reviews per day, workload">
+	<link rel="stylesheet" href="../../Shared/sty/help.css">
+	<title>Study more or fewer cards each day</title>
+</head>
+<body>
+<main>
+	<h1>Study more or fewer cards each day</h1>
+	<p class="lead">You can study more or fewer cards a day by changing the study limit multiplier. It multiplies the number of new cards and reviews each Tier gives you a day. The multiplier can also follow your collection’s Health, so that you get fewer cards while your reviews are less manageable.</p>
+
+	<h2>How the multiplier is worked out</h2>
+	<p>Each day, Pilcrow multiplies every Tier’s limits by <math><mi>α</mi><mo>×</mo><msup><mi>H</mi><mi>β</mi></msup></math>, and rounds each limit up.</p>
+	<ul>
+		<li><math><mi>α</mi></math> is the base multiplier. With 1, each Tier has its own limits. With 2, the limits double, and with 0.5, they halve.</li>
+		<li><math><mi>H</mi></math> is the collection’s Health as the day began, as its statistics show it. A Health of 97% is 0.97 (see <a href="progress-comprehension-and-health.html">Progress, Comprehension and Health</a>).</li>
+		<li><math><mi>β</mi></math> is the Health exponent, a whole number. With 0, Health makes no difference, and <math><mi>α</mi></math> is the multiplier. The larger <math><mi>β</mi></math> is, the more a lower Health lowers your limits. With 20, a Health of 97% gives 0.5438, and 90% gives 0.1216.</li>
+	</ul>
+	<p>The multiplier is rounded to four decimal places. Pilcrow reads Health once a day. It does so as the day begins (at 4 a.m.) if Pilcrow is open, or else the first time you open Pilcrow that day. Studying changes Health, but the day’s limits stay as they began. A change to <math><mi>α</mi></math> or <math><mi>β</mi></math> applies at once, with the day’s Health.</p>
+
+	<h2>Change the multiplier</h2>
+	<ol>
+		<li>Choose Pilcrow ▸ Settings… (Command-Comma), then click General.</li>
+		<li>Enter numbers for Base multiplier (α) and Health exponent (β), then press Return.</li>
+	</ol>
+	<p>Below the fields, Settings shows the equation with today’s numbers and the multiplier it gives. Under “Cards to study today”, it shows the new cards and reviews left in each Tier today, with the Tier’s limits under its name. Tiers in the browser shows each Tier’s new cards a day with today’s multiplier, and when your documents’ new cards come if that pace holds.</p>
+	<p>α and β belong to your collection. When you copy your decks to or from Anki, they go with it, so Pilcrow uses the same multiplier on another Mac (see <a href="copy-decks-to-or-from-anki.html">Copy your decks to or from Anki</a>).</p>
+	<p>For the limits themselves, see <a href="how-cards-are-scheduled.html">How cards are scheduled</a>.</p>
+
+	<p class="related">See also: <a href="how-cards-are-scheduled.html">How cards are scheduled</a> · <a href="progress-comprehension-and-health.html">Progress, Comprehension and Health</a> · <a href="start-a-study-session.html">Start a study session</a></p>
+</main>
+</body>
+</html>

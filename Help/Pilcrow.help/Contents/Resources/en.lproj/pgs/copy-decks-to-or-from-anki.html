@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<meta name="description" content="Copy the Tier decks, with their cards, schedules and documents, between Anki’s PBIR deck and Pilcrow.">
+	<meta name="keywords" content="Anki, copy, PBIR, decks, Tiers, backup, transfer, sync, move cards">
+	<link rel="stylesheet" href="../../Shared/sty/help.css">
+	<title>Copy your decks to or from Anki</title>
+</head>
+<body>
+<main>
+	<h1>Copy your decks to or from Anki</h1>
+	<p class="lead">If you also read in Anki, with its PBIR deck, you can copy your Tiers from Anki to Pilcrow or from Pilcrow to Anki, so you can go on reading in either app.</p>
+
+	<h2>Copy the decks</h2>
+	<ol>
+		<li>Quit Anki. Pilcrow can read and write Anki’s collection only while Anki is closed.</li>
+		<li>Close the study window, if it is open.</li>
+		<li>Choose File ▸ Copy PBIR Decks from Anki… or File ▸ Copy PBIR Decks to Anki….</li>
+		<li>If Anki has more than one profile, choose the profile to copy from or to with the “Anki profile” pop-up menu. To start with, the menu shows the profile whose collection was used last.</li>
+		<li>Click Copy.</li>
+	</ol>
+	<p>When the copy is done, an alert says what was copied and where the backups are.</p>
+
+	<h2>What is copied</h2>
+	<ul>
+		<li>The cards of Tier 1 to Tier 8 replace those of the other app’s Tiers, with their notes, schedules, review history and bookmarks.</li>
+		<li>The documents’ files, PDFs and citations are copied too, including those of documents whose cards you have all discarded. A document you delete in Pilcrow, or move to the Trash deck in Anki, isn’t copied, and its files go to the other app’s media trash, unless the other app still has cards of it outside its Trash deck. A PDF or citation you remove from a document in Pilcrow goes to Anki’s media trash too.</li>
+		<li>What you studied today is copied, so both apps leave you the same cards to study for the rest of the day.</li>
+		<li>Review history is only added to. The reviews you did in the other app since the last copy stay in its history.</li>
+		<li>Your dossiers, the info you enter with Get Info, the names you give entry types in Settings ▸ Citations, and the study limit multiplier and Postpone Automatically settings replace the other app’s. Anki doesn’t show them, but it keeps them and syncs them with AnkiWeb, so you can copy them from Anki to Pilcrow on another Mac. If Anki has none yet, copying from Anki leaves Pilcrow’s as they are.</li>
+	</ul>
+
+	<h2>Backups</h2>
+	<p>Before copying, Pilcrow backs up both collections and their documents, as they are, into a folder named for the date and time in <code>~/Library/Application Support/Pilcrow/Backups</code>. Backups aren’t removed. If the copy fails, both collections are left as they were.</p>
+
+	<p class="related">See also: <a href="intro-to-pilcrow.html">Intro to Pilcrow</a> · <a href="bookmark-cards.html">Bookmark cards</a></p>
+</main>
+</body>
+</html>

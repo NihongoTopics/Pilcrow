@@ -1,0 +1,15 @@
+[package]
+name = "codegen"
+description = "Writes Swift wrappers for Anki's backend services"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# anki_proto_gen assigns the service and method indices the backend expects;
+# using it here keeps the Swift side in step with Python and TypeScript.
+anki_proto_gen = { path = "../../vendor/anki/rslib/proto_gen" }
+anyhow = "1.0.98"
+inflections = "1.1.1"
+prost-reflect = "0.14.7"

@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<meta name="description" content="Which lists have All, New and Review, which cards each takes, in what order, and how your answers count.">
+	<meta name="keywords" content="Study button, study all, study new, study review, new cards, review cards, Today, Recently Studied, Bookmarks, Reminders, Collection, dossier, author, subject, classification, website, type, early review, ahead, not due, order, daily limit">
+	<link rel="stylesheet" href="../../Shared/sty/help.css">
+	<title>All, New and Review</title>
+</head>
+<body>
+<main>
+	<h1>All, New and Review</h1>
+	<p class="lead">With the Study button under the name of a list or a document, you study its cards. The Today page has All, New and Review. A document’s page has New and Review. Every other list has Review. To start studying, see <a href="start-a-study-session.html">Start a study session</a>.</p>
+
+	<h2>Which cards each choice studies</h2>
+	<p>A list’s cards are paragraph cards and the cards made from their paragraphs. Which cards those are depends on the list.</p>
+	<ul>
+		<li><strong>Reminders, Collection, a dossier, an author, a subject, a classification, a website or a type:</strong> All the cards of the list’s documents, whether they are due or not.</li>
+		<li><strong>A document’s page:</strong> All the document’s cards, whether they are due or not.</li>
+		<li><strong>Today:</strong> The cards to study today.</li>
+		<li><strong>Recently Studied:</strong> The cards you have studied since the earliest Last Studied date among the list’s paragraph cards.</li>
+		<li><strong>Bookmarks:</strong> The cards with a bookmark.</li>
+	</ul>
+	<table>
+		<thead><tr><th>Choice</th><th>On the Today page</th><th>On a document’s page</th><th>In every other list</th></tr></thead>
+		<tbody>
+			<tr><td>All</td><td>Today’s cards, as many as each Tier allows today (see <a href="start-a-study-session.html">Start a study session</a>)</td><td></td><td></td></tr>
+			<tr><td>New</td><td>Today’s new cards, in the order their Tiers give them</td><td>The document’s new cards, in the order its Tier gives them</td><td></td></tr>
+			<tr><td>Review</td><td>Today’s other cards, in the order they are due</td><td>The document’s other cards, in the order they are due</td><td>The list’s other cards, in the order they are due</td></tr>
+		</tbody>
+	</table>
+	<p>A new card is a card you have never studied and that has no reminder. Review takes all the other cards. Those are the cards you have studied before, including cards still in their learning or relearning steps, and the cards with a reminder (see <a href="set-reminders.html">Set reminders</a>). “In the order they are due” means the earliest due date first, as the Due Date column sorts them. With All on the Today page, the new cards come in among the others.</p>
+	<p>A list other than the Today page holds the cards of several documents. Their new cards have no order you chose between the documents, so such a list has neither New nor All. To read a document’s new cards now, open its page and click New. To have its new cards come before the others of its Tier, see <a href="study-documents-next.html">Study documents next</a>.</p>
+	<p>No choice takes a suspended card, such as a leech (see <a href="how-cards-are-scheduled.html">How cards are scheduled</a>).</p>
+
+	<h2>How your answers count</h2>
+	<p>Each answer schedules the card, as it does when you study today’s cards (see <a href="how-cards-are-scheduled.html">How cards are scheduled</a>). A card you don’t answer keeps its schedule.</p>
+	<p>Only today’s cards have daily limits. All on the Today page studies today’s cards. Every other choice studies every card it takes, however many, and doesn’t use up today’s limits. Neither does studying a paragraph. So All on the Today page still gives you as many new cards and reviews as the Tiers allow today, as long as enough cards are still new or due. A card you have already answered isn’t among them, because it is no longer new, or no longer due today.</p>
+
+	<h2>Cards that aren’t due yet</h2>
+	<p>Outside the Today page, Review also takes cards that aren’t due yet. So does studying a paragraph (see <a href="start-a-study-session.html">Start a study session</a>).</p>
+	<ul>
+		<li>A new card is scheduled as on any day.</li>
+		<li>A card in its learning or relearning steps is scheduled as on its due day, counting from today.</li>
+		<li>A review card answered Not Yet lapses as on its due day.</li>
+	</ul>
+	<p>For a review card with interval <math><mi>I</mi></math> and ease <math><mi>E</mi></math>, studied <math><mi>d</mi></math> days after you last studied it, before it is due, the next interval is</p>
+	<table>
+		<thead><tr><th>Rating</th><th>Next interval</th><th>Ease</th></tr></thead>
+		<tbody>
+			<tr><td>Hard</td><td>the longer of <math><mi>d</mi><mo>×</mo><mn>0.99</mn></math> and <math><mi>I</mi><mo>×</mo><mn>0.495</mn></math>, times <math><mn>0.80</mn></math>, at least 1 day</td><td>15 points lower</td></tr>
+			<tr><td>Good</td><td>the longer of <math><mi>d</mi><mo>×</mo><mi>E</mi></math> and <math><mi>I</mi></math>, times <math><mn>0.80</mn></math></td><td>unchanged</td></tr>
+			<tr><td>Easy</td><td>the longer of <math><mi>d</mi><mo>×</mo><mi>E</mi></math> and <math><mi>I</mi></math>, times <math><mn>1.5</mn><mo>×</mo><mn>0.80</mn></math></td><td>15 points higher</td></tr>
+		</tbody>
+	</table>
+	<p>These intervals come out exactly as calculated, rounded to whole days. Pilcrow doesn’t make them a few days longer or shorter, as it does for a review on its due day (see “Spreading the reviews” in <a href="how-cards-are-scheduled.html">How cards are scheduled</a>). For example, take a card with an interval of 47 days and an ease of 150%. If you rate it Good 10 days after you studied it, it gets an interval of 38 days (<math><mn>47</mn><mo>×</mo><mn>0.8</mn></math>). It then comes back 48 days after the study that gave it 47 days. If you rate it Good 40 days after, it gets 48 days (<math><mn>40</mn><mo>×</mo><mn>1.5</mn><mo>×</mo><mn>0.8</mn></math>), where Good on its due day would give about 56.</p>
+
+	<p class="related">See also: <a href="start-a-study-session.html">Start a study session</a> · <a href="how-cards-are-scheduled.html">How cards are scheduled</a> · <a href="rate-cards.html">Rate cards</a> · <a href="arrange-columns-and-sort-lists.html">Arrange columns and sort lists</a></p>
+</main>
+</body>
+</html>

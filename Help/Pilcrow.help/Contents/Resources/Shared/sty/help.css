@@ -1,0 +1,129 @@
+/* Pilcrow Help: the system font and colours, in Light and Dark Mode; formulas in STIX Two Math. */
+
+:root {
+	color-scheme: light dark;
+	--text: #1d1d1f;
+	--secondary: #6e6e73;
+	--rule: #d2d2d7;
+	--box: #f5f5f7;
+	--link: #0066cc;
+}
+
+@media (prefers-color-scheme: dark) {
+	:root {
+		--text: #f5f5f7;
+		--secondary: #a1a1a6;
+		--rule: #424245;
+		--box: #2c2c2e;
+		--link: #2997ff;
+	}
+}
+
+body {
+	margin: 0;
+	padding: 32px 40px 48px;
+	font: 15px/1.5 -apple-system, BlinkMacSystemFont, sans-serif;
+	color: var(--text);
+	background: Canvas;
+}
+
+main {
+	max-width: 640px;
+}
+
+h1 {
+	margin: 0 0 12px;
+	font-size: 28px;
+	line-height: 1.2;
+}
+
+h2 {
+	margin: 32px 0 8px;
+	font-size: 19px;
+}
+
+h3 {
+	margin: 20px 0 6px;
+	font-size: 15px;
+}
+
+p, ul, ol, dl {
+	margin: 0 0 12px;
+}
+
+a {
+	color: var(--link);
+	text-decoration: none;
+}
+
+a:hover {
+	text-decoration: underline;
+}
+
+.lead {
+	font-size: 17px;
+	color: var(--secondary);
+}
+
+/* A formula on a line of its own, in a light box. */
+.formula {
+	margin: 16px 0;
+	padding: 14px 18px;
+	border-radius: 10px;
+	background: var(--box);
+	overflow-x: auto;
+}
+
+math {
+	font-family: "STIX Two Math", math;
+	font-size: 1.15em;
+}
+
+/* The cases after a brace: each left-aligned and full size (tables in
+   formulas are otherwise set small), the condition set apart. */
+mtd {
+	math-style: normal;
+	padding: 0.25em 0.6em 0.25em 0.3em;
+	text-align: left;
+}
+
+/* The symbols and what each stands for. */
+dl.symbols {
+	display: grid;
+	grid-template-columns: max-content 1fr;
+	gap: 6px 16px;
+}
+
+dl.symbols dt {
+	text-align: right;
+}
+
+dl.symbols dd {
+	margin: 0;
+}
+
+/* Links to related topics, at the end of a page. */
+.related {
+	margin-top: 40px;
+	padding-top: 12px;
+	border-top: 1px solid var(--rule);
+	color: var(--secondary);
+}
+
+/* A table of options or answers: a rule under each row, as in Apple's user guides. */
+table {
+	width: 100%;
+	margin: 0 0 16px;
+	border-collapse: collapse;
+}
+
+th, td {
+	padding: 6px 12px 6px 0;
+	border-bottom: 1px solid var(--rule);
+	text-align: left;
+	vertical-align: top;
+}
+
+th {
+	font-weight: 600;
+}

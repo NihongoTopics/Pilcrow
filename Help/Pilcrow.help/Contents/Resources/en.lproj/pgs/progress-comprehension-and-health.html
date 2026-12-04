@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<meta name="description" content="What Progress, Comprehension and Health estimate, and how they are counted.">
+	<meta name="keywords" content="percentage, percent, reading progress, mastery, health, overdue, learning steps, statistics, interval">
+	<link rel="stylesheet" href="../../Shared/sty/help.css">
+	<title>Progress, Comprehension and Health</title>
+</head>
+<body>
+<main>
+	<h1>Progress, Comprehension and Health</h1>
+	<p class="lead">Progress, Comprehension and Health tell you where you stand with a document. They estimate how far you have read through it, how much of it you understand, and how manageable your reviews are.</p>
+
+	<p>In the browser, choose a list in the sidebar and choose View ▸ as Documents, or choose Tiers. Each document’s Progress, Comprehension and Health are in the columns of those names, beside its title (see <a href="arrange-columns-and-sort-lists.html">Arrange columns and sort lists</a>). To see them as bars, with the numbers each comes from, choose File ▸ Show Statistics for a document, or File ▸ Show List Statistics for a list’s documents together (see <a href="see-statistics.html">See statistics</a>).</p>
+
+	<h2>Progress</h2>
+	<p>Progress estimates how far you have read through the document.</p>
+
+	<h2>Comprehension</h2>
+	<p>Comprehension estimates how much of the document you understand.</p>
+
+	<h2>Health</h2>
+	<p>Health estimates how manageable your reviews are.</p>
+
+	<h2>How they are counted</h2>
+	<p>Progress counts the document’s paragraph cards that you have studied and are keeping up with. Those are the paragraph cards past their learning or relearning steps and not overdue. Comprehension counts the document’s mature cards that are not overdue. It counts paragraph cards and the cards made from their paragraphs alike (see <a href="mature-and-young.html">Mature and young cards</a>).</p>
+	<p>Both are measured against the number of the document’s paragraph cards, or the number of paragraphs it had at import if that is smaller. If you discard paragraph cards, the remaining paragraph cards are the measure. So a document can reach 100% without the lines worth discarding, such as the author’s name. Paragraph cards you extract (Edit ▸ Extract) count for both, and the cards you make from paragraphs count for Comprehension, so both can go past 100%.</p>
+	<p>Health sets two groups of cards against each other. On one side are the document’s mature cards that are not overdue, plus the number of cards by which the document is short of what import made, or 1 if it isn’t short. On the other side are its cards in learning or relearning steps and its overdue cards. New cards, and young cards that are not overdue, are on neither side.</p>
+	<p>You haven’t studied a card with a reminder, so none of the three counts it. If its day passes before you study it, the card is overdue and lowers Health (see <a href="set-reminders.html">Set reminders</a>).</p>
+	<p>For one document, write:</p>
+	<dl class="symbols">
+		<dt><math><mi>P</mi></math></dt>
+		<dd>the document’s paragraph cards, as it has them now</dd>
+		<dt><math><mi>C</mi></math></dt>
+		<dd>all the document’s cards, which are the cards in <math><mi>P</mi></math> and the cards made from their paragraphs</dd>
+		<dt><math><msub><mi>n</mi><mn>0</mn></msub></math></dt>
+		<dd>the number of paragraphs in the original document, which is the number of paragraph cards made at import</dd>
+		<dt><math><mi>R</mi></math></dt>
+		<dd>the cards that have been studied at least once since they were last new, are not in learning or relearning steps, and are not overdue (a card with a reminder hasn’t been studied)</dd>
+		<dt><math><mi>S</mi></math></dt>
+		<dd>the cards in <math><mi>C</mi></math> that are in learning or relearning steps, or overdue</dd>
+		<dt><math><mrow><mi>ivl</mi><mo>&#x2061;</mo><mo>(</mo><mi>c</mi><mo>)</mo></mrow></math></dt>
+		<dd>the interval of a card <math><mi>c</mi></math>, in days</dd>
+		<dt><math><mrow><mo>|</mo><mi>X</mi><mo>|</mo></mrow></math></dt>
+		<dd>the number of cards in a set <math><mi>X</mi></math></dd>
+		<dt><math><mrow><mo>⌊</mo><mi>x</mi><mo>⌋</mo></mrow></math></dt>
+		<dd>the number <math><mi>x</mi></math> rounded down</dd>
+	</dl>
+
+	<p>Progress and Comprehension are measured against</p>
+	<div class="formula">
+		<math display="block">
+			<mi>d</mi><mo>=</mo>
+			<mi>min</mi><mo>&#x2061;</mo>
+			<mrow><mo>(</mo><mrow><mo>|</mo><mi>P</mi><mo>|</mo></mrow><mo>,</mo><msub><mi>n</mi><mn>0</mn></msub><mo>)</mo></mrow>
+		</math>
+	</div>
+
+	<p>Progress counts the paragraph cards in <math><mi>R</mi></math>.</p>
+	<div class="formula">
+		<math display="block">
+			<mtext>Progress</mtext><mo>=</mo>
+			<mrow>
+				<mo>⌊</mo><mn>100</mn><mo>×</mo>
+				<mfrac>
+					<mrow><mrow><mo>|</mo><mi>P</mi><mo>∩</mo><mi>R</mi><mo>|</mo></mrow><mo>+</mo><mn>0.01</mn></mrow>
+					<mrow><mi>d</mi><mo>+</mo><mn>0.01</mn></mrow>
+				</mfrac>
+				<mo>⌋</mo>
+			</mrow>
+			<mo lspace="0">%</mo>
+		</math>
+	</div>
+
+	<p>Comprehension counts the cards of the whole document in <math><mi>R</mi></math> whose interval is longer than 60 days,</p>
+	<div class="formula">
+		<math display="block">
+			<mi>L</mi><mo>=</mo>
+			<mrow>
+				<mo>{</mo>
+				<mi>c</mi><mo>∈</mo><mi>C</mi><mo>∩</mo><mi>R</mi>
+				<mo lspace="0.4em" rspace="0.4em">:</mo>
+				<mi>ivl</mi><mo>&#x2061;</mo><mrow><mo>(</mo><mi>c</mi><mo>)</mo></mrow>
+				<mo>&gt;</mo><mn>60</mn>
+				<mo>}</mo>
+			</mrow>
+		</math>
+	</div>
+	<p>so</p>
+	<div class="formula">
+		<math display="block">
+			<mtext>Comprehension</mtext><mo>=</mo>
+			<mrow>
+				<mo>⌊</mo><mn>100</mn><mo>×</mo>
+				<mfrac>
+					<mrow><mrow><mo>|</mo><mi>L</mi><mo>|</mo></mrow><mo>+</mo><mn>0.01</mn></mrow>
+					<mrow><mi>d</mi><mo>+</mo><mn>0.01</mn></mrow>
+				</mfrac>
+				<mo>⌋</mo>
+			</mrow>
+			<mo lspace="0">%</mo>
+		</math>
+	</div>
+
+	<p>Health takes the number of cards by which the document is short of what import made, or 1 if it isn’t short,</p>
+	<div class="formula">
+		<math display="block">
+			<mi>k</mi><mo>=</mo>
+			<mi>max</mi><mo>&#x2061;</mo>
+			<mrow><mo>(</mo><msub><mi>n</mi><mn>0</mn></msub><mo>−</mo><mrow><mo>|</mo><mi>C</mi><mo>|</mo></mrow><mo>,</mo><mn>1</mn><mo>)</mo></mrow>
+		</math>
+	</div>
+	<p>and sets it, with the cards in <math><mi>L</mi></math>, against the cards in <math><mi>S</mi></math>.</p>
+	<div class="formula">
+		<math display="block">
+			<mtext>Health</mtext><mo>=</mo>
+			<mrow>
+				<mo>⌊</mo><mn>100</mn><mo>×</mo>
+				<mfrac>
+					<mrow><mi>k</mi><mo>+</mo><mrow><mo>|</mo><mi>L</mi><mo>|</mo></mrow></mrow>
+					<mrow><mi>k</mi><mo>+</mo><mrow><mo>|</mo><mi>L</mi><mo>|</mo></mrow><mo>+</mo><mrow><mo>|</mo><mi>S</mi><mo>|</mo></mrow></mrow>
+				</mfrac>
+				<mo>⌋</mo>
+			</mrow>
+			<mo lspace="0">%</mo>
+		</math>
+	</div>
+	<p>Because <math><mi>k</mi></math> is at least 1, Health never divides by zero. Progress and Comprehension don’t either, because 0.01 is added to each count and to <math><mi>d</mi></math>. The 0.01 is too small to change a percentage below 100%, and it puts a document with no paragraph cards at 100%. All three are rounded down, so you see 100% only when the count has reached its measure.</p>
+	<p>For Collection or a dossier, Pilcrow adds up the documents’ counts. Progress and Comprehension are measured against each document’s <math><mi>d</mi></math>, added up. Health takes the documents as one document, so <math><msub><mi>n</mi><mn>0</mn></msub></math> is the number of paragraphs all the documents had at import, and <math><mrow><mo>|</mo><mi>C</mi><mo>|</mo></mrow></math> is the number of cards they all have now. How heavy your reviews are doesn’t depend on which document a card belongs to, so a card you extract or make in one document offsets a card you discard in another. A list with no documents is at 100%.</p>
+
+	<h2>An example</h2>
+	<p>Suppose you import a document of 40 paragraphs, so <math><msub><mi>n</mi><mn>0</mn></msub><mo>=</mo><mn>40</mn></math>. Later you delete 2 of its paragraph cards, so <math><mrow><mo>|</mo><mi>P</mi><mo>|</mo></mrow><mo>=</mo><mn>38</mn></math> and <math><mi>d</mi><mo>=</mo><mn>38</mn></math>.</p>
+	<ul>
+		<li>19 paragraph cards have been studied, are past their learning steps and are not overdue. Progress is <math><mrow><mo>⌊</mo><mn>100</mn><mo>×</mo><mfrac><mn>19.01</mn><mn>38.01</mn></mfrac><mo>⌋</mo></mrow><mo lspace="0">%</mo><mo>=</mo><mn>50</mn><mo lspace="0">%</mo></math>, since <math><mn>100</mn><mo>×</mo><mn>19.01</mn><mo>/</mo><mn>38.01</mn></math> is about 50.01.</li>
+		<li>Of those, 10 paragraph cards have intervals longer than 60 days, and so do 5 clozes made from the document. Comprehension is <math><mrow><mo>⌊</mo><mn>100</mn><mo>×</mo><mfrac><mn>15.01</mn><mn>38.01</mn></mfrac><mo>⌋</mo></mrow><mo lspace="0">%</mo><mo>=</mo><mn>39</mn><mo lspace="0">%</mo></math>, since <math><mn>100</mn><mo>×</mo><mn>15.01</mn><mo>/</mo><mn>38.01</mn></math> is about 39.49.</li>
+		<li>The document has no other cards, so <math><mrow><mo>|</mo><mi>C</mi><mo>|</mo></mrow><mo>=</mo><mn>38</mn><mo>+</mo><mn>5</mn><mo>=</mo><mn>43</mn></math>, more than the 40 import made, and <math><mi>k</mi><mo>=</mo><mn>1</mn></math>. Of its other 19 paragraph cards, 6 are in learning or relearning steps and 4 are overdue, so <math><mrow><mo>|</mo><mi>S</mi><mo>|</mo></mrow><mo>=</mo><mn>10</mn></math>. The remaining 9 are new. Health is <math><mrow><mo>⌊</mo><mn>100</mn><mo>×</mo><mfrac><mn>16</mn><mn>26</mn></mfrac><mo>⌋</mo></mrow><mo lspace="0">%</mo><mo>=</mo><mn>61</mn><mo lspace="0">%</mo></math>, since <math><mn>100</mn><mo>×</mo><mn>16</mn><mo>/</mo><mn>26</mn></math> is about 61.5. The 9 studied paragraph cards with intervals of 60 days or less, and the 9 new ones, are on neither side.</li>
+	</ul>
+
+	<h2>Terms used here</h2>
+	<dl>
+		<dt><strong>Learning steps</strong></dt>
+		<dd>A card goes through learning steps after you first study it, and through relearning steps after you rate a studied card Not Yet. Progress and Comprehension don’t count a card in these steps, and it lowers Health.</dd>
+		<dt><strong>Overdue</strong></dt>
+		<dd>A card is overdue when it was due on a day before today. A new day starts at 4 a.m.</dd>
+		<dt><strong>Interval</strong></dt>
+		<dd>The number of days from a card’s last review to its next one.</dd>
+	</dl>
+
+	<p class="related">See also: <a href="rate-cards.html">Rate cards</a> · <a href="mature-and-young.html">Mature and young cards</a> · <a href="how-cards-are-scheduled.html">How cards are scheduled</a></p>
+</main>
+</body>
+</html>

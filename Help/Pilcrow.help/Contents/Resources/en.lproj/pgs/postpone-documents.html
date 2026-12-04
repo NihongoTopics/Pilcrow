@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<meta name="description" content="Postpone a document to read it again from the start after your other new cards.">
+	<meta name="keywords" content="postpone, reset, start over, later, set aside, new cards, buried, bury, unbury, dimmed, tomorrow, suspended, leech, automatically, Health, Not Yet, Tier, Settings">
+	<link rel="stylesheet" href="../../Shared/sty/help.css">
+	<title>Postpone documents</title>
+</head>
+<body>
+<main>
+	<h1>Postpone documents</h1>
+	<p class="lead">You can postpone a document to set it aside and read it again from the start later. Its cards become new cards again and come after all your other new cards.</p>
+
+	<h2>Postpone a document</h2>
+	<ol>
+		<li>In the browser, select one or more titles, or the document on the right.</li>
+		<li>Choose File ▸ Postpone Document, or Control-click and choose Postpone Document.</li>
+		<li>Click Postpone Document (or Postpone Documents).</li>
+	</ol>
+
+	<h2>What changes</h2>
+	<ul>
+		<li>The document’s cards become new cards again, with no repetitions or lapses, and come after every other new card. The paragraph cards come first, in the document’s order. The cards made from its paragraphs follow, in the order of their paragraphs.</li>
+		<li>Those cards are buried until the next day, so you don’t study any of them again today. The browser dims them and shows them as Buried until then.</li>
+		<li>The document’s mature cards that aren’t overdue keep their schedules (see <a href="mature-and-young.html">Mature and young cards</a>).</li>
+		<li>You study the document’s suspended cards, such as leeches, again as new cards. A leech loses the tag “leech” that Anki gives it, and becomes a leech again only after three more lapses (see <a href="how-cards-are-scheduled.html">How cards are scheduled</a>).</li>
+		<li>If you postpone several documents, they come one after another, in the order they are selected.</li>
+		<li>The document stays in its Tier, after the Tier’s other documents with new cards.</li>
+		<li>The reviews you have done stay in the document’s statistics.</li>
+	</ul>
+	<p>You can’t postpone a document while the study window shows one of its cards, or a document with no cards.</p>
+	<p>You can’t undo Postpone Document, so Pilcrow asks first.</p>
+
+	<h2>Unbury a document’s cards</h2>
+	<p>Buried cards come back by themselves the next day. To study them today, unbury them.</p>
+	<ol>
+		<li>In the browser, select one or more titles, or the document on the right.</li>
+		<li>Choose File ▸ Unbury Cards, or Control-click and choose Unbury Cards.</li>
+	</ol>
+	<p>Unbury Cards also brings back the cards Pilcrow buried because you studied another card of the same note today (see <a href="how-cards-are-scheduled.html">How cards are scheduled</a>). It doesn’t bring back suspended cards, such as leeches. To study those again, postpone their document.</p>
+	<p>You can’t study a document’s cards while they are buried, and File ▸ Study Next is dimmed for a document whose new cards are all buried.</p>
+
+	<h2>Postpone documents automatically</h2>
+	<p>Pilcrow can postpone a document for you and move it to the next Tier when the document’s Health is low or it has leeches. You then read it again later and more slowly.</p>
+	<ol>
+		<li>Choose Pilcrow ▸ Settings… (Command-Comma), then click General.</li>
+		<li>Next to “Postpone documents”, select “With Health below” and set a percentage, select “With at least” and set a number of leeches, or select both.</li>
+	</ol>
+	<p>From then on, when you choose Not Yet on a card and the card’s document already meets a condition you selected, Pilcrow moves the document to the next Tier and postpones it. A Tier 3 document goes to Tier 4, and a Tier 8 document stays in Tier 8. Pilcrow doesn’t ask first, and the next card comes up as usual.</p>
+	<p>A leech is a card that has lapsed three times (see <a href="how-cards-are-scheduled.html">How cards are scheduled</a>). Postponing a document leaves it with no leeches and brings its Health to 100%, because its cards in learning steps and its overdue cards become new cards (see <a href="progress-comprehension-and-health.html">Progress, Comprehension and Health</a>).</p>
+	<p>Both conditions are off to begin with. Their numbers start at 70% and 1 leech. Like the documents, the conditions belong to your collection, so they go with it when you copy your decks to or from Anki.</p>
+
+	<p class="related">See also: <a href="study-documents-next.html">Study documents next</a> · <a href="move-documents-to-another-tier.html">Move documents to another Tier</a> · <a href="how-cards-are-scheduled.html">How cards are scheduled</a> · <a href="mature-and-young.html">Mature and young cards</a></p>
+</main>
+</body>
+</html>

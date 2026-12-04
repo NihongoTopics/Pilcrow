@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<meta name="description" content="Show, hide and arrange the columns of the browser’s lists, and sort documents and paragraph cards by any column.">
+	<meta name="keywords" content="column, columns, sort, sorting, order, documents, paragraphs, Tiers, Last Studied, Date Published, Date Created, Due Date, paragraph number">
+	<link rel="stylesheet" href="../../Shared/sty/help.css">
+	<title>Arrange columns and sort lists</title>
+</head>
+<body>
+<main>
+	<h1>Arrange columns and sort lists</h1>
+	<p class="lead">In the browser, you can choose the columns that a list, Tiers and a document’s page show. Except in Tiers, you can also sort the rows by a column.</p>
+
+	<h2>Show and arrange columns</h2>
+	<ul>
+		<li>To show or hide a column, Control-click any column header and choose the column. Text is always shown.</li>
+		<li>To move a column, drag its header to the left or right.</li>
+		<li>To change a column’s width, drag the edge of its header.</li>
+	</ul>
+	<p>Pilcrow keeps the columns you choose, their order and their widths after you quit. Lists shown as documents have one arrangement for all. So do lists shown as paragraphs, and so do documents’ pages. Tiers has its own.</p>
+
+	<h2>Columns of documents and Tiers</h2>
+	<p>Each row is a document. To begin with, a list shown as documents shows Title, Progress, Comprehension and Health. Tiers shows Title, New Cards, Starts and Finishes. Only Tiers has New Cards, Starts and Finishes.</p>
+	<table>
+		<thead><tr><th>Column</th><th>Shows</th></tr></thead>
+		<tbody>
+			<tr><td>Title</td><td>The document’s title. Hold the pointer over a title to see all of it. In Tiers, if the document’s dots have a color in the chart, that color appears before the title.</td></tr>
+			<tr><td>New Cards</td><td>The number of the document’s cards you haven’t studied yet, or None</td></tr>
+			<tr><td>Starts</td><td>The date when the document’s next new card comes, if you study your new cards every day</td></tr>
+			<tr><td>Finishes</td><td>The date when the document’s last new card comes</td></tr>
+			<tr><td>Progress</td><td>How far you have read through the document (see <a href="progress-comprehension-and-health.html">Progress, Comprehension and Health</a>)</td></tr>
+			<tr><td>Comprehension</td><td>How much of the document you understand</td></tr>
+			<tr><td>Health</td><td>How manageable your reviews are</td></tr>
+			<tr><td>Date Published</td><td>The date in the document’s info</td></tr>
+			<tr><td>Authors</td><td>The authors in the document’s info</td></tr>
+			<tr><td>Subject</td><td>The subject in the document’s info</td></tr>
+			<tr><td>Classification</td><td>The classification in the document’s info</td></tr>
+			<tr><td>Type</td><td>The type in the document’s info</td></tr>
+			<tr><td>Date Created</td><td>The day you imported the document</td></tr>
+			<tr><td>Last Studied</td><td>The day you last studied one of the document’s cards. Empty if you have never studied one.</td></tr>
+		</tbody>
+	</table>
+
+	<h2>Columns of paragraph cards and a document’s page</h2>
+	<p>Each row is a paragraph card. To begin with, a list shown as paragraphs and a document’s page show the bookmark, ¶ and Text. The bookmark and Last Studied take the cards made from a paragraph together with its paragraph card.</p>
+	<table>
+		<thead><tr><th>Column</th><th>Shows</th></tr></thead>
+		<tbody>
+			<tr><td>Bookmark</td><td>A filled bookmark if the paragraph card is bookmarked, or a half-filled bookmark if only a card made from its paragraph is bookmarked</td></tr>
+			<tr><td>¶</td><td>The paragraph card’s number on its document’s page</td></tr>
+			<tr><td>Text</td><td>The first line of the paragraph</td></tr>
+			<tr><td>Due Date</td><td>The day the paragraph card is due. Empty for a new card.</td></tr>
+			<tr><td>Date Created</td><td>The day the paragraph card was made</td></tr>
+			<tr><td>Last Studied</td><td>The day you last studied the paragraph card or a card made from its paragraph. A reminder doesn’t count as studying. Empty if you have never studied one.</td></tr>
+		</tbody>
+	</table>
+	<p>Some columns appear a moment after the list. On the Today page, these are ¶, Last Studied and the documents’ percentages. In Recently Studied, they are ¶ and the percentages.</p>
+
+	<h2>Sort a list</h2>
+	<p>Click a column’s header to sort the rows by that column. Click the header again to sort them the other way. Rows with the same value in that column stay in the list’s starting order (see below).</p>
+	<p>You can’t sort Tiers. Under each Tier, the documents with new cards come first, in the order their first new cards come. The other documents follow, in the order you imported them.</p>
+	<p>When you sort from the lowest or earliest, a row with an empty ¶ or Due Date comes last. A row with an empty Last Studied, an empty info field or a percentage that hasn’t appeared yet comes first. When you sort the other way, those rows go to the other end.</p>
+	<p>Pilcrow keeps each sort after you quit. Every list in the sidebar has one sort for its documents, one for its paragraph cards and one for its authors, subjects, classifications, websites and types, and each document’s page has its own.</p>
+
+	<h3>The starting order</h3>
+	<p>Until you click a header, a list’s documents and paragraph cards are sorted as in this table, so that both list the documents in the same order.</p>
+	<table>
+		<thead><tr><th>List</th><th>Documents</th><th>Paragraph cards</th></tr></thead>
+		<tbody>
+			<tr><td>Recently Studied</td><td>By Last Studied, the most recent first</td><td>By Last Studied, the most recent first</td></tr>
+			<tr><td>Today, Bookmarks, Reminders, Collection, a dossier, an author, a subject, a classification, a website and a type</td><td>By Date Created, the oldest first</td><td>By Date Created, the oldest first</td></tr>
+			<tr><td>A document’s page</td><td></td><td>By ¶</td></tr>
+		</tbody>
+	</table>
+	<p>Authors, subjects, classifications, websites and types start in alphabetical order.</p>
+	<p>To bring a list back to its starting order, click the header of that order’s column, and click again if the rows are sorted the other way.</p>
+
+	<h2>How sorting affects the preview and studying</h2>
+	<p>In the preview, the documents follow the order of the list or Tiers, so a swipe goes to the next row’s document.</p>
+	<p>Sorting doesn’t change the order in which the study window shows cards. For the order of the Study button’s choices, see <a href="all-new-and-review.html">All, New and Review</a>. For the order of a paragraph’s cards when you study it, see <a href="start-a-study-session.html">Start a study session</a>.</p>
+
+	<p class="related">See also: <a href="start-a-study-session.html">Start a study session</a> · <a href="all-new-and-review.html">All, New and Review</a> · <a href="progress-comprehension-and-health.html">Progress, Comprehension and Health</a></p>
+</main>
+</body>
+</html>

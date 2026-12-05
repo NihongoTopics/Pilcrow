@@ -248,9 +248,10 @@ extension BrowserModel {
         }
 
         /// The row's symbol in the sidebar (BrowserView), or its rows' for a section; Today's
-        /// there has the day's date on its calendar. An author has a person; a subject,
-        /// classification or type, the circle of a tag with no color in Finder's Tags, as each is a name
-        /// given to documents; a website, the globe of Safari's websites in its Settings.
+        /// there has the day's date on its calendar. An author has a signature; a subject, a closed
+        /// book; a classification, a building with columns; a website, the globe of Safari's websites
+        /// in its Settings; a type, a pencil and ruler. The classical columns are new in macOS 27, and
+        /// macOS 26 has the plainer building of the same name.
         var symbol: String {
             switch self {
             case .today: "calendar"
@@ -260,9 +261,12 @@ extension BrowserModel {
             case .collection: "books.vertical"
             case .tiers: "square.3.layers.3d"
             case .dossiers: "folder"
-            case .authors: "person"
-            case .subjects, .classifications, .types: "circle"
+            case .authors: "signature"
+            case .subjects: "text.book.closed"
+            case .classifications:
+                if #available(macOS 27, *) { "building.classical.columns" } else { "building.columns" }
             case .websites: "globe"
+            case .types: "pencil.and.ruler"
             }
         }
 

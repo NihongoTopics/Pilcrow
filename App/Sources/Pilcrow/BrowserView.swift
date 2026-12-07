@@ -153,9 +153,7 @@ struct BrowserView: View {
                 }
             }
         } detail: {
-            DocumentPane(
-                browser: browser, focus: $focus, study: study,
-                toolbar: BrowserToolbar(model: model, browser: browser, study: study))
+            DocumentPane(browser: browser, focus: $focus, study: study, toolbar: BrowserToolbar(model: model, browser: browser))
             // No bar behind the toolbar: a page's header picture goes up under it, as an
             // artist's picture goes under Music's toolbar and Landmarks' header image "beyond
             // the top safe area". Nothing scrolls under it: the lists scroll under their
@@ -467,19 +465,10 @@ private struct Preview: ViewModifier {
     func body(content: Content) -> some View {
         content.inspector(isPresented: $browser.showsPreview) {
             CardPane(browser: browser, focus: focus)
-                // View ▸ Original over the pane it changes, at its trailing end, a button that stays down
-                // while it is on, as Xcode's Code Review button is at its toolbar's trailing end, where Notes
-                // has Share and More (Toolbars: the trailing edge); in the window's toolbar, customized with it.
-                // Not there to begin with: a way of looking at a document now and then.
-                // Declared with the preview, it stays in the toolbar while the preview is hidden, as the
-                // Preview button does (seen on macOS 27, 2026-11-23).
+                // In the window's toolbar, customized with it. Declared with the preview, it stays in the
+                // toolbar while the preview is hidden (seen on macOS 27, 2026-11-23).
                 .toolbar(id: BrowserView.toolbarID) {
                     ToolbarSpacer(.flexible)
-                    ToolbarItem(id: "original") {
-                        originalToggle(browser, symbol: true)
-                            .help("Original")
-                    }
-                    .defaultCustomization(.hidden)
                     // View ▸ Show/Hide Preview as Finder's Preview item, with its name and symbol,
                     // for people who add it, as Finder has it: at the trailing edge, over the
                     // preview, as the sidebar button is at the leading edge over the sidebar,
@@ -505,15 +494,16 @@ private struct Preview: ViewModifier {
 /// (Toolbars, macOS), with the symbol Finder's toolbar items have for
 /// the same kind of command (New Folder, Delete). Each item is over the
 /// column it is for, as in Mail and Notes, whose toolbars part at the
-/// columns' dividers: New Dossier over the sidebar (BrowserView), Original
-/// and Preview over the preview (Preview), the rest over the middle column.
+/// columns' dividers: New Dossier over the sidebar (BrowserView), Preview
+/// over the preview (Preview), the rest over the middle column.
 /// There, what makes documents comes first, as Mail's New Message does; at
 /// the column's trailing end, after a flexible space, More. How the list is
 /// shown is chosen in the View menu alone (as Paragraphs … as Websites), as
-/// Music's playlists' views are. Original, Preview, Bookmark Card, Make
-/// Missing Paragraph Cards, Delete from Collection and the Study button of
-/// the list shown, as under its title, are for people who add them
-/// (defaultCustomization(_:options:)).
+/// Music's playlists' views are. Preview, Bookmark Card, Make Missing
+/// Paragraph Cards and Delete from Collection are for people who add them
+/// (defaultCustomization(_:options:)). Studying isn't in the toolbar: each
+/// list's and document's page has its Study button under its title, and the
+/// Study menu has it too.
 ///
 /// The views of the middle column's navigation stack have it, the list and a
 /// document's page alike, so its items are in the middle column's part of the
@@ -526,7 +516,6 @@ private struct Preview: ViewModifier {
 private struct BrowserToolbar: ViewModifier {
     let model: CollectionModel
     let browser: BrowserModel
-    let study: (StudySource) -> Void
 
     func body(content: Content) -> some View {
         content.toolbar(id: BrowserView.toolbarID) { items }
@@ -536,11 +525,6 @@ private struct BrowserToolbar: ViewModifier {
     private var items: some CustomizableToolbarContent {
         makingItems
         shownItems
-        ToolbarItem(id: "study", placement: .primaryAction) {
-            StudyButton(browser: browser, list: browser.studyList ?? .list(.today), study: study)
-                .disabled(browser.studyList == nil)
-        }
-        .defaultCustomization(.hidden)
         ToolbarSpacer(.flexible)
         more
     }
@@ -1823,7 +1807,7 @@ private struct StudyButton: View {
         .accessibilityLabel("Study \(choice.title)")
     }
 
-    // Its choice shows in the toolbar too, which would show the symbol alone.
+    /// Its choice, after the play symbol.
     private func label(_ choice: BrowserModel.StudyChoice) -> some View {
         Label(choice.title, systemImage: "play.fill")
             .labelStyle(.titleAndIcon)
@@ -1837,8 +1821,8 @@ private struct StudyButton: View {
 /// The selected card as it is studied (its paragraph alone, without the rest
 /// of the document), with Flip to turn it between its front and back, and
 /// below it the paragraph card's cards. With no card selected, the list's
-/// documents instead, a page each, as they are now or, with View ▸ Original,
-/// as they were imported; on a document's page, that document.
+/// documents instead, a page each, as they are now, with the edits made while
+/// studying; on a document's page, that document.
 private struct CardPane: View {
     @Bindable var browser: BrowserModel
     var focus: FocusState<BrowserView.Pane?>.Binding
@@ -1900,7 +1884,7 @@ private struct CardPane: View {
                 "\(browser.selectedParagraphRows.count) Paragraph Cards Selected", systemImage: "paragraphsign")
         } else if let document = browser.pageDocument {
             // At once: the file doesn't wait for the cards.
-            let file = browser.documentFile(document)
+            let file = Self.file(of: document)
             DocumentPageView(file: file, modified: DocumentPageView.modified(file))
         } else if browser.selectsSeveral {
             // As Mail's viewer shows "2 Mailboxes Selected" for several mailboxes.
@@ -1923,7 +1907,7 @@ private struct CardPane: View {
     private var documents: some View {
         DocumentPagerView(
             files: browser.listDocuments.map { document in
-                let file = browser.documentFile(document)
+                let file = Self.file(of: document)
                 return .init(id: document.id, title: document.title, url: file, modified: DocumentPageView.modified(file))
             },
             page: $browser.listDocumentID)
@@ -1977,6 +1961,11 @@ private struct CardPane: View {
         // At least as high as its header, which is drawn 28 points high (measured on macOS 27),
         // so the divider never reaches the window's edge (Human Interface Guidelines, Split views).
         .frame(maxWidth: .infinity, minHeight: 28, maxHeight: .infinity)
+    }
+
+    /// A document as it is now: the preview shows no other copy.
+    private static func file(of document: IRDocument) -> URL {
+        IRStore.documentURL(document.id, in: CollectionModel.mediaFolder)
     }
 
     private static func displayID(_ cardID: Int64, _ answerSide: Bool, _ revision: Int) -> Int {

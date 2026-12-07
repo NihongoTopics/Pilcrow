@@ -123,11 +123,6 @@ final class BrowserModel {
     }
     var cardID: Int64?
 
-    /// Whether the right pane shows documents as they were imported (View ▸
-    /// Original), not as they are now, with the edits made while studying:
-    /// a way of looking at them, as Xcode's Code Review shows a file beside
-    /// its earlier version, the same for every document until turned off.
-    var showsOriginal = false
     /// Whether the window has the right pane, the preview (View ▸ Show Preview and Hide Preview),
     /// kept from one launch to the next, as Finder keeps whether it shows its preview pane.
     var showsPreview = UserDefaults.standard.object(forKey: "showsPreview") as? Bool ?? true {
@@ -419,10 +414,6 @@ final class BrowserModel {
     }
     /// Whether View ▸ as Paragraphs … as Websites apply: a list is shown, not Tiers or a document's page.
     var switchesView: Bool { list != nil && pageDocumentID == nil }
-    /// Whether the right pane is shown with a document, or the list's documents, in it, for View ▸ Original.
-    var showsDocument: Bool {
-        showsPreview && card == nil && !selectsSeveralParagraphs && (pageDocument != nil || !selectsSeveral && !listDocuments.isEmpty)
-    }
     /// The document the right pane shows, or last showed while a paragraph card is chosen.
     var listDocument: IRDocument? {
         listDocuments.first { $0.id == listDocumentID } ?? listDocuments.first
@@ -527,10 +518,6 @@ final class BrowserModel {
         case .document(let id): documents.first { $0.id == id }?.title ?? ""
         case .today, .recentlyStudied, .bookmarks, .reminders, .collection, .tiers: SidebarOption(item)?.title ?? ""
         }
-    }
-    /// The file the right pane shows for a document when no card is selected.
-    func documentFile(_ document: IRDocument) -> URL {
-        IRStore.documentURL(document.id, original: showsOriginal, in: CollectionModel.mediaFolder)
     }
     /// Whether the middle column has a selection, for Edit ▸ Deselect All.
     var canDeselect: Bool { !selectedParagraphRows.isEmpty }

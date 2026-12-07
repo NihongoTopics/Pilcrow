@@ -84,7 +84,7 @@ struct PilcrowApp: App {
 
 /// The menu bar, laid out as Apple's Human Interface Guidelines describe
 /// (The menu bar): document commands in File, Deselect All and changes to the paragraph in
-/// Edit, as Paragraphs … as Websites, Source Text and Original in View, its formatting in Format, and studying and
+/// Edit, as Paragraphs … as Websites and Source Text in View, its formatting in Format, and studying and
 /// making cards in Study. Items stay in place and are dimmed when they don't
 /// apply. The study window edits a document, so the commands for its card
 /// apply only while it is the front window, as the Edit and Format commands
@@ -269,7 +269,6 @@ private struct MenuCommands: Commands {
             .disabled(browser == nil)
             Divider()
             sourceTextToggle(review)
-            originalToggle(browser)
         }
         // Checked as the selection in the paragraph is, as in a text editor. In the
         // order of the Font items of the Human Interface Guidelines (The menu bar,
@@ -316,8 +315,9 @@ private struct MenuCommands: Commands {
                 .disabled(places?.forward != true)
         }
         CommandMenu("Study") {
-            // The browser's Study button, for the list it shows or the document whose page it shows
-            // (Toolbars: every toolbar item is in the menu bar too), Today's too: no item of its own
+            // The Study button under the browser's title, for the list it shows or the document whose page
+            // it shows (The menu bar: "Even when commands are available elsewhere in your app, it's
+            // important to list them in the menu bar"), Today's too: no item of its own
             // studies Today's cards, as Music's one Play is for what is selected (Music Help, Keyboard
             // shortcuts). A submenu of the button's own choices, named for what it studies, as Sort by
             // holds Date, Score and Time (Menus: a submenu
@@ -593,22 +593,6 @@ func listViewToggles(_ browser: BrowserModel?) -> some View {
             .keyboardShortcut(KeyEquivalent(Character(String(index + 1))))
     }
     .disabled(browser?.switchesView != true)
-}
-
-/// View ▸ Original, which the browser's toolbar has too: the documents on
-/// the right as they were imported, checked while they are, as Source Text
-/// is; dimmed while the right pane shows a card or several selected.
-@MainActor @ViewBuilder
-func originalToggle(_ browser: BrowserModel?, symbol: Bool = false) -> some View {
-    let isOn = Binding { browser?.showsOriginal == true } set: { browser?.showsOriginal = $0 }
-    Group {
-        if symbol {
-            Toggle("Original", systemImage: "doc.badge.clock", isOn: isOn)
-        } else {
-            Toggle("Original", isOn: isOn)
-        }
-    }
-    .disabled(browser?.showsDocument != true)
 }
 
 /// View ▸ Source Text, which the study window's toolbar has too.

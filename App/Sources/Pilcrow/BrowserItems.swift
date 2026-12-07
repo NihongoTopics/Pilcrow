@@ -93,15 +93,65 @@ extension BrowserModel {
         /// The comparator each column's header makes, by the column's
         /// customization ID (BrowserView's titleTable), for saving sorts.
         static var sortColumns: [String: KeyPathComparator<TitleRow>] {
-            [
-                "text": .init(\.text, comparator: .localizedStandard), "progress": .init(\.progressValue),
-                "comprehension": .init(\.comprehension), "health": .init(\.health), "date": .init(\.date, comparator: .localizedStandard),
-                "author": .init(\.author, comparator: .localizedStandard),
-                "classification": .init(\.classification, comparator: .localizedStandard),
-                "subject": .init(\.subject, comparator: .localizedStandard),
-                "type": .init(\.type, comparator: .localizedStandard), "created": .init(\.created),
-                "lastStudied": .init(\.lastStudiedValue),
+            columns.reduce(into: ["text": .init(\.text, comparator: .localizedStandard)]) { $0[$1.id] = $1.comparator }
+        }
+
+        /// The columns after Title, which both the list's documents and the Tiers have, in their order:
+        /// the percentages, the info Get Info gives, Date Created and Last Studied.
+        static var columns: [Column] {
+            // Shown in the list's documents to begin with.
+            func percent(
+                _ id: String, _ title: String, _ ideal: CGFloat, _ sort: KeyPathComparator<TitleRow>,
+                _ value: KeyPath<IRDocumentProgress, Int>
+            ) -> Column {
+                Column(id, title, 37, ideal, 160, sort, numeric: true, shown: true) { row in
+                    row.progress.map { "\($0[keyPath: value])%" } ?? ""
+                }
+            }
+            func dateAndTime(_ date: Date?) -> String { date?.formatted(date: .abbreviated, time: .shortened) ?? "" }
+            let text = String.StandardComparator.localizedStandard
+            return [
+                // Resizable, as Finder's and Music's value columns are, from the width of "100%" up; each starts as
+                // wide as its heading (macOS 27's header), which leaves the Title column its room. A heading the
+                // table sorts by is bold, with the sort indicator, and is shortened until the column is widened.
+                percent("progress", "Progress", 51, .init(\.progressValue), \.progress),
+                percent("comprehension", "Comprehension", 87, .init(\.comprehension), \.comprehension),
+                percent("health", "Health", 39, .init(\.health), \.health),
+                Column("date", "Date Published", 104, 110, 140, .init(\.date, comparator: text)) { $0.date },
+                Column("author", "Authors", 60, 140, 300, .init(\.author, comparator: text), whole: true) { $0.author },
+                Column("subject", "Subject", 64, 100, 200, .init(\.subject, comparator: text)) { $0.subject },
+                Column("classification", "Classification", 108, 120, 200, .init(\.classification, comparator: text)) { $0.classification },
+                Column("type", "Type", 50, 100, 200, .init(\.type, comparator: text)) { $0.type },
+                Column("created", "Date Created", 94, 160, 200, .init(\.created)) { dateAndTime($0.document.created) },
+                // When any of its cards was last studied, as Music's Last Played for an album; Recently Studied's
+                // documents are sorted by it, the most recent first, to begin with.
+                Column("lastStudied", "Last Studied", 94, 160, 200, .init(\.lastStudiedValue)) { dateAndTime($0.lastStudied) },
             ]
+        }
+
+        /// A column of documents' rows: its customization ID, which its sort is saved under too
+        /// (SavedSorts), its heading, its least, first and largest widths, its sort, and its cell's text.
+        struct Column: Identifiable {
+            let id: String
+            let title: String
+            let width: (min: CGFloat, ideal: CGFloat, max: CGFloat)
+            let comparator: KeyPathComparator<TitleRow>
+            /// A number, at the cell's trailing edge.
+            let numeric: Bool
+            /// Shown in the list's documents to begin with; the Tiers show none of these to begin with.
+            let shown: Bool
+            /// A text that may be cut short, whole in a tooltip.
+            let whole: Bool
+            let text: (TitleRow) -> String
+
+            init(
+                _ id: String, _ title: String, _ min: CGFloat, _ ideal: CGFloat, _ max: CGFloat,
+                _ comparator: KeyPathComparator<TitleRow>, numeric: Bool = false, shown: Bool = false, whole: Bool = false,
+                text: @escaping (TitleRow) -> String
+            ) {
+                (self.id, self.title, width, self.comparator) = (id, title, (min, ideal, max), comparator)
+                (self.numeric, self.shown, self.whole, self.text) = (numeric, shown, whole, text)
+            }
         }
     }
 

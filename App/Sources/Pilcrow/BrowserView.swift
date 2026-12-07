@@ -1160,14 +1160,13 @@ private struct DocumentPane: View {
         browser.dailyNewCards.indices.contains(tier) ? browser.dailyNewCards[tier] : 0
     }
 
-    /// The list's documents, a row each, with their columns: Title, Progress,
-    /// Comprehension, Health, Date, Author, Subject, Classification, Type, Date Created and Last Studied, as Finder
-    /// lists files with their Name, Date Modified, Size and Kind. Clicking a
-    /// column header sorts by it, and again the other way (Lists and tables);
-    /// Control-clicking the headers shows or hides columns (Text stays, as
-    /// Finder's Name does), and they can be dragged into another order and
-    /// resized. Text, Progress, Comprehension and Health show to begin with, as each
-    /// title has them under it on its page. A title with a leech among its
+    /// The list's documents, a row each, with their columns: Title, then those
+    /// the Tiers share (TitleRow.columns), as Finder lists files with their Name,
+    /// Date Modified, Size and Kind. Clicking a column header sorts by it, and
+    /// again the other way (Lists and tables); Control-clicking the headers
+    /// shows or hides columns (Title stays, as Finder's Name does), and they can
+    /// be dragged into another order and resized. Title and the percentages show
+    /// to begin with. A title with a leech among its
     /// document's cards comes after the leeches' mark (LeechMark). A row can be
     /// dragged to a dossier, and double-clicked to open its page
     /// (opensDocuments).
@@ -1185,68 +1184,12 @@ private struct DocumentPane: View {
             .width(min: 120, ideal: 300)
             .customizationID("text")
             .disabledCustomizationBehavior(.visibility)
-            // Resizable, as Finder's and Music's value columns are, from the width of "100%" up; each starts as wide
-            // as its heading (macOS 27's header), which leaves the Text column its room. A heading the table sorts by
-            // is bold, with the sort indicator, and is shortened until the column is widened; the widths are kept.
-            TableColumn("Progress", value: \.progressValue) { row in
-                cell(row.progress.map { "\($0.progress)%" } ?? "", numeric: true)
+            TableColumnForEach(BrowserModel.TitleRow.columns) { column in
+                TableColumn(column.title, sortUsing: column.comparator) { row in documentCell(column, row) }
+                    .width(min: column.width.min, ideal: column.width.ideal, max: column.width.max)
+                    .customizationID(column.id)
+                    .defaultVisibility(column.shown ? .visible : .hidden)
             }
-            .width(min: 37, ideal: 51, max: 160)
-            .customizationID("progress")
-            TableColumn("Comprehension", value: \.comprehension) { row in
-                cell(row.progress.map { "\($0.comprehension)%" } ?? "", numeric: true)
-            }
-            .width(min: 37, ideal: 87, max: 160)
-            .customizationID("comprehension")
-            TableColumn("Health", value: \.health) { row in
-                cell(row.progress.map { "\($0.health)%" } ?? "", numeric: true)
-            }
-            .width(min: 37, ideal: 39, max: 160)
-            .customizationID("health")
-            // The info Get Info gives, in a group, as a table's builder takes at most ten columns; the group's first
-            // column names the row type, which a group doesn't pass on.
-            Group {
-                TableColumn("Date Published", value: \BrowserModel.TitleRow.date, comparator: .localizedStandard) { row in
-                    cell(row.date)
-                }
-                .width(min: 104, ideal: 110, max: 140)
-                .customizationID("date")
-                .defaultVisibility(.hidden)
-                TableColumn("Authors", value: \.author, comparator: .localizedStandard) { row in
-                    cell(row.author).help(row.author)
-                }
-                .width(min: 60, ideal: 140, max: 300)
-                .customizationID("author")
-                .defaultVisibility(.hidden)
-                TableColumn("Subject", value: \.subject, comparator: .localizedStandard) { row in cell(row.subject) }
-                    .width(min: 64, ideal: 100, max: 200)
-                    .customizationID("subject")
-                    .defaultVisibility(.hidden)
-                TableColumn("Classification", value: \.classification, comparator: .localizedStandard) { row in
-                    cell(row.classification)
-                }
-                .width(min: 108, ideal: 120, max: 200)
-                .customizationID("classification")
-                .defaultVisibility(.hidden)
-                TableColumn("Type", value: \.type, comparator: .localizedStandard) { row in cell(row.type) }
-                    .width(min: 50, ideal: 100, max: 200)
-                    .customizationID("type")
-                    .defaultVisibility(.hidden)
-            }
-            TableColumn("Date Created", value: \.created) { row in
-                cell(row.document.created?.formatted(date: .abbreviated, time: .shortened) ?? "")
-            }
-            .width(min: 94, ideal: 160, max: 200)
-            .customizationID("created")
-            .defaultVisibility(.hidden)
-            // When any of its cards was last studied, as Music's Last Played for an album; Recently Studied's
-            // documents are sorted by it, the most recent first, to begin with.
-            TableColumn("Last Studied", value: \.lastStudiedValue) { row in
-                cell(row.lastStudied?.formatted(date: .abbreviated, time: .shortened) ?? "")
-            }
-            .width(min: 94, ideal: 160, max: 200)
-            .customizationID("lastStudied")
-            .defaultVisibility(.hidden)
         } rows: {
             titleRows(browser.titleRows)
         }
@@ -1293,8 +1236,8 @@ private struct DocumentPane: View {
     /// three documents of its Tier there that have one; New Cards, its cards not yet studied (none for a document whose
     /// cards have all been); Starts and Finishes, the dates its first and
     /// last come on, if new cards are studied every day. Each Tier's heading has its new cards a day on the other
-    /// side. The documents' other columns can be shown too (Progress, Comprehension,
-    /// Health and the rest), as hidden to begin with. Its headers don't sort,
+    /// side. The list's documents' other columns can be shown too
+    /// (TitleRow.columns), hidden to begin with. Its headers don't sort,
     /// a table with no sort order (Table's initializers without sortOrder,
     /// whose columns have no sort comparator, TableColumn's initializers
     /// without a value), and its columns are arranged as the documents' are, with an
@@ -1333,55 +1276,12 @@ private struct DocumentPane: View {
             TableColumn("Finishes") { row in cell(schedule?.spans[row.id]?.last.map { schedule?.name(ofDay: $0) ?? "" } ?? "") }
                 .width(min: 60, ideal: 100, max: 160)
                 .customizationID("finishes")
-            TableColumn("Progress") { row in cell(row.progress.map { "\($0.progress)%" } ?? "", numeric: true) }
-                .width(min: 37, ideal: 51, max: 160)
-                .customizationID("progress")
-                .defaultVisibility(.hidden)
-            TableColumn("Comprehension") { row in
-                cell(row.progress.map { "\($0.comprehension)%" } ?? "", numeric: true)
-            }
-            .width(min: 37, ideal: 87, max: 160)
-            .customizationID("comprehension")
-            .defaultVisibility(.hidden)
-            TableColumn("Health") { row in cell(row.progress.map { "\($0.health)%" } ?? "", numeric: true) }
-                .width(min: 37, ideal: 39, max: 160)
-                .customizationID("health")
-                .defaultVisibility(.hidden)
-            // The info Get Info gives, and Date Created and Last Studied, in a group, as a table's builder takes at
-            // most ten columns; the group's first column names the row type, which a group doesn't pass on.
-            Group {
-                TableColumn("Date Published") { (row: BrowserModel.TitleRow) in cell(row.date) }
-                    .width(min: 104, ideal: 110, max: 140)
-                    .customizationID("date")
+            // The documents' other columns, hidden to begin with, with no sort.
+            TableColumnForEach(BrowserModel.TitleRow.columns) { column in
+                TableColumn(column.title) { row in documentCell(column, row) }
+                    .width(min: column.width.min, ideal: column.width.ideal, max: column.width.max)
+                    .customizationID(column.id)
                     .defaultVisibility(.hidden)
-                TableColumn("Authors") { row in cell(row.author).help(row.author) }
-                    .width(min: 60, ideal: 140, max: 300)
-                    .customizationID("author")
-                    .defaultVisibility(.hidden)
-                TableColumn("Subject") { row in cell(row.subject) }
-                    .width(min: 64, ideal: 100, max: 200)
-                    .customizationID("subject")
-                    .defaultVisibility(.hidden)
-                TableColumn("Classification") { row in cell(row.classification) }
-                    .width(min: 108, ideal: 120, max: 200)
-                    .customizationID("classification")
-                    .defaultVisibility(.hidden)
-                TableColumn("Type") { row in cell(row.type) }
-                    .width(min: 50, ideal: 100, max: 200)
-                    .customizationID("type")
-                    .defaultVisibility(.hidden)
-                TableColumn("Date Created") { row in
-                    cell(row.document.created?.formatted(date: .abbreviated, time: .shortened) ?? "")
-                }
-                .width(min: 94, ideal: 160, max: 200)
-                .customizationID("created")
-                .defaultVisibility(.hidden)
-                TableColumn("Last Studied") { row in
-                    cell(row.lastStudied?.formatted(date: .abbreviated, time: .shortened) ?? "")
-                }
-                .width(min: 94, ideal: 160, max: 200)
-                .customizationID("lastStudied")
-                .defaultVisibility(.hidden)
             }
         } rows: {
             ForEach(Array(browser.tierRows.enumerated()), id: \.offset) { tier, rows in
@@ -1503,6 +1403,17 @@ private struct DocumentPane: View {
     /// opens, or leaves the card it shows for them (CollectionModel.study).
     private func studyParagraph(_ row: BrowserModel.ParagraphRow) {
         Task { if let source = await browser.studySource(paragraph: row) { study(source) } }
+    }
+
+    /// A cell of a column the list's documents and the Tiers share.
+    @ViewBuilder
+    private func documentCell(_ column: BrowserModel.TitleRow.Column, _ row: BrowserModel.TitleRow) -> some View {
+        let text = column.text(row)
+        if column.whole {
+            cell(text).help(text)
+        } else {
+            cell(text, numeric: column.numeric)
+        }
     }
 
     /// A cell's text, on one line; numbers at the trailing edge, as Finder's

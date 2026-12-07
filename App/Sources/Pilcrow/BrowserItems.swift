@@ -39,7 +39,7 @@ extension BrowserModel {
 
         /// Its menu item, "as Documents", as Music's "as Albums".
         var title: String {
-            "as " + (field.map { SidebarOption($0).title } ?? (self == .paragraphs ? "Paragraphs" : "Documents"))
+            "as " + (field?.plural ?? (self == .paragraphs ? "Paragraphs" : "Documents"))
         }
     }
 
@@ -146,7 +146,7 @@ extension BrowserModel {
         static func defaultSort(of item: SidebarItem) -> [KeyPathComparator<ParagraphRow>] {
             switch item {
             case .recentlyStudied: [KeyPathComparator(\.lastStudiedValue, order: .reverse)]
-            case .today, .bookmarks, .reminders, .dossier, .collection, .info: [sortColumns["created"]!]
+            case .today, .bookmarks, .reminders, .dossier, .collection, .info, .document: [sortColumns["created"]!]
             case .tiers: []
             }
         }
@@ -154,8 +154,9 @@ extension BrowserModel {
 
     /// The sidebar's rows: Today, Recently Studied (the paragraph cards of the
     /// cards studied last), Bookmarks (the paragraph cards with a
-    /// bookmark), Reminders (the documents with a reminder), Collection (every document) and Tiers at the top, the dossiers under Dossiers, the
-    /// authors under Authors, and so on for Subjects, Classifications, Websites and Types (IRInfoField).
+    /// bookmark), Reminders (the documents with a reminder), Collection (every document) and Tiers at the top,
+    /// the favorites under Favorites (dossiers, documents, and authors, subjects, classifications, websites
+    /// and types, IRInfoField), and the dossiers under Dossiers.
     enum SidebarItem: Hashable {
         case today
         case recentlyStudied
@@ -165,8 +166,44 @@ extension BrowserModel {
         case dossier(String)
         /// The documents whose info has the value for the field: an author's, a classification's.
         case info(IRInfoField, String)
+        /// A document, whose page is shown in place of a list: a favorite's row in the sidebar.
+        case document(String)
         case collection
         case tiers
+
+        init(_ favorite: IRFavorite) {
+            switch favorite {
+            case .dossier(let id): self = .dossier(id)
+            case .document(let id): self = .document(id)
+            case .info(let field, let name): self = .info(field, name)
+            }
+        }
+
+        /// What Favorites keeps it as; none for the rows at the top, which the sidebar always has.
+        var favorite: IRFavorite? {
+            switch self {
+            case .dossier(let id): .dossier(id)
+            case .document(let id): .document(id)
+            case .info(let field, let name): .info(field, name)
+            case .today, .recentlyStudied, .bookmarks, .reminders, .collection, .tiers: nil
+            }
+        }
+
+        /// The document, for a document's row.
+        var document: String? {
+            if case .document(let id) = self { id } else { nil }
+        }
+
+        /// Its symbol in the sidebar: a row's at the top (SidebarOption.symbol); a dossier's folder; an
+        /// author's, a subject's and the like's (IRInfoField.symbol); and a document's page of text.
+        var symbol: String {
+            switch self {
+            case .dossier: SidebarOption.dossiers.symbol
+            case .info(let field, _): field.symbol
+            case .document: "text.document"
+            case .today, .recentlyStudied, .bookmarks, .reminders, .collection, .tiers: SidebarOption(self)?.symbol ?? ""
+            }
+        }
 
         /// What its sorts are saved under.
         var storageKey: String {
@@ -177,6 +214,7 @@ extension BrowserModel {
             case .reminders: "reminders"
             case .dossier(let id): "dossier \(id)"
             case .info(let field, let name): "\(field.rawValue) \(name)"
+            case .document(let id): "document \(id)"
             // Collection's sorts are kept under its old name, All Documents.
             case .collection: "allDocuments"
             case .tiers: "tiers"
@@ -184,15 +222,23 @@ extension BrowserModel {
         }
 
         /// What Show List Statistics shows: Collection's, a dossier's, an author's, a subject's,
-        /// a classification's, a website's or a type's documents together; none for the lists of cards and Tiers.
+        /// a classification's, a website's or a type's documents together; none for the lists of cards and
+        /// Tiers, and none for a document, whose page has its own Show Statistics.
         var statisticsSubject: IRStatisticsSubject? {
             switch self {
             case .collection: .collection
             case .dossier(let id): .dossier(id)
             case .info(let field, let name): .info(field, name)
-            case .today, .recentlyStudied, .bookmarks, .reminders, .tiers: nil
+            case .today, .recentlyStudied, .bookmarks, .reminders, .tiers, .document: nil
             }
         }
+    }
+
+    /// A row of the sidebar: its item, and whether it is the item's row in Favorites. A dossier in
+    /// Favorites has a row in Dossiers too, and only the row chosen is highlighted.
+    struct SidebarRow: Hashable {
+        let item: SidebarItem
+        var inFavorites = false
     }
 
     /// An item of Settings ▸ Sidebar, which shows or hides it: a row at the top, or a section
@@ -200,12 +246,14 @@ extension BrowserModel {
     /// for its Tags section (Recent Tags).
     enum SidebarOption: String {
         case today, recentlyStudied, bookmarks, reminders, collection, tiers
-        case dossiers, authors, subjects, classifications, websites, types
+        case favorites, dossiers
 
-        /// The sections, as Settings ▸ Sidebar lists them under the rows at the top: Dossiers, then the fields'.
-        static let sections: [SidebarOption] = [.dossiers] + IRInfoField.allCases.map(SidebarOption.init)
+        /// The rows at the top, and the sections under them, in the sidebar's order.
+        static let rows: [SidebarOption] = [.today, .recentlyStudied, .bookmarks, .reminders, .collection, .tiers]
+        static let sections: [SidebarOption] = [.favorites, .dossiers]
 
-        init(_ item: SidebarItem) {
+        /// The option of a row at the top; none for the rows of the sections.
+        init?(_ item: SidebarItem) {
             switch item {
             case .today: self = .today
             case .recentlyStudied: self = .recentlyStudied
@@ -213,19 +261,20 @@ extension BrowserModel {
             case .reminders: self = .reminders
             case .collection: self = .collection
             case .tiers: self = .tiers
-            case .dossier: self = .dossiers
-            case .info(let field, _): self.init(field)
+            case .dossier, .info, .document: return nil
             }
         }
 
-        /// The section of a field's values.
-        init(_ field: IRInfoField) {
-            switch field {
-            case .author: self = .authors
-            case .subject: self = .subjects
-            case .classification: self = .classifications
-            case .website: self = .websites
-            case .type: self = .types
+        /// The row a row option is for; none for a section.
+        var item: SidebarItem? {
+            switch self {
+            case .today: .today
+            case .recentlyStudied: .recentlyStudied
+            case .bookmarks: .bookmarks
+            case .reminders: .reminders
+            case .collection: .collection
+            case .tiers: .tiers
+            case .favorites, .dossiers: nil
             }
         }
 
@@ -238,20 +287,13 @@ extension BrowserModel {
             case .reminders: "Reminders"
             case .collection: "Collection"
             case .tiers: "Tiers"
+            case .favorites: "Favorites"
             case .dossiers: "Dossiers"
-            case .authors: "Authors"
-            case .subjects: "Subjects"
-            case .classifications: "Classifications"
-            case .websites: "Websites"
-            case .types: "Types"
             }
         }
 
-        /// The row's symbol in the sidebar (BrowserView), or its rows' for a section; Today's
-        /// there has the day's date on its calendar. An author has a signature; a subject, a closed
-        /// book; a classification, a building with columns; a website, the globe of Safari's websites
-        /// in its Settings; a type, a pencil and ruler. The classical columns are new in macOS 27, and
-        /// macOS 26 has the plainer building of the same name.
+        /// The row's symbol in the sidebar (BrowserView), or the section's in Settings ▸ Sidebar; Today's
+        /// there has the day's date on its calendar. Favorites has a star.
         var symbol: String {
             switch self {
             case .today: "calendar"
@@ -260,19 +302,10 @@ extension BrowserModel {
             case .reminders: "bell"
             case .collection: "books.vertical"
             case .tiers: "square.3.layers.3d"
+            case .favorites: "star"
             case .dossiers: "folder"
-            case .authors: "signature"
-            case .subjects: "text.book.closed"
-            case .classifications:
-                if #available(macOS 27, *) { "building.classical.columns" } else { "building.columns" }
-            case .websites: "globe"
-            case .types: "pencil.and.ruler"
             }
         }
-
-        /// What Settings ▸ Sidebar hides to begin with: Websites, as Finder's Settings ▸ Sidebar
-        /// leaves some of its items unchecked; most documents of a collection may come from files.
-        static let hiddenAtFirst: Set<SidebarOption> = [.websites]
 
         /// The options kept under a key of the user defaults from one launch to the next
         /// (CollectionModel's collapsedSidebarSections).
@@ -284,15 +317,39 @@ extension BrowserModel {
             UserDefaults.standard.set(options.map(\.rawValue).sorted(), forKey: key)
         }
 
-        /// What Settings ▸ Sidebar hides, kept as what was hidden of the items shown at first and
-        /// what was shown of those hidden at first, so an item added later starts as it should.
-        static var savedHidden: Set<SidebarOption> {
-            saved("hiddenSidebarItems").union(hiddenAtFirst.subtracting(saved("shownSidebarItems")))
-        }
+        /// What Settings ▸ Sidebar hides. An option no longer there (the sections Authors, Subjects,
+        /// Classifications, Websites and Types had) is left out as it is read (saved).
+        static var savedHidden: Set<SidebarOption> { saved("hiddenSidebarItems") }
 
-        static func saveHidden(_ hidden: Set<SidebarOption>) {
-            save(hidden.subtracting(hiddenAtFirst), "hiddenSidebarItems")
-            save(hiddenAtFirst.subtracting(hidden), "shownSidebarItems")
+        static func saveHidden(_ hidden: Set<SidebarOption>) { save(hidden, "hiddenSidebarItems") }
+    }
+}
+
+extension IRInfoField {
+    /// What its values are called together: the view of a list that lists them (View ▸ as Authors),
+    /// as Music's View ▸ as Artists.
+    var plural: String {
+        switch self {
+        case .author: "Authors"
+        case .subject: "Subjects"
+        case .classification: "Classifications"
+        case .website: "Websites"
+        case .type: "Types"
+        }
+    }
+
+    /// The symbol of one of its values, a favorite's row in the sidebar, and its documents' Statistics:
+    /// an author's signature; a subject's closed book; a classification's building with columns, whose
+    /// classical columns are new in macOS 27, and macOS 26 has the plainer building of the same name;
+    /// a website's globe, as Safari's websites in its Settings have; a type's pencil and ruler.
+    var symbol: String {
+        switch self {
+        case .author: "signature"
+        case .subject: "text.book.closed"
+        case .classification:
+            if #available(macOS 27, *) { "building.classical.columns" } else { "building.columns" }
+        case .website: "globe"
+        case .type: "pencil.and.ruler"
         }
     }
 }

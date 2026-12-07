@@ -48,11 +48,11 @@ struct StatisticsView: View {
                         "No Dossier", systemImage: "folder", description: Text("The dossier has been deleted."))
                 case .info(let field, let name):
                     ContentUnavailableView(
-                        "No Documents", systemImage: BrowserModel.SidebarOption(field).symbol,
+                        "No Documents", systemImage: field.symbol,
                         description: Text("No document has “\(name)” in its info any more."))
                 default:
                     ContentUnavailableView(
-                        "No Document", systemImage: "doc", description: Text("The document is no longer in your collection."))
+                        "No Document", systemImage: "text.document", description: Text("The document is no longer in your collection."))
                 }
             case .failed(let message):
                 ContentUnavailableView(

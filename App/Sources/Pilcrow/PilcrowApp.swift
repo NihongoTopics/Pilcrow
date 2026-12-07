@@ -70,7 +70,7 @@ struct PilcrowApp: App {
                 DocumentWindow(content: content)
             } else {
                 ContentUnavailableView(
-                    "No Document", systemImage: "doc",
+                    "No Document", systemImage: "text.document",
                     description: Text("To open a document, select it in the browser, then choose File ▸ Open Document."))
             }
         }
@@ -177,6 +177,11 @@ private struct MenuCommands: Commands {
             let listSubject = browser?.listed?.statisticsSubject
             Button("Show List Statistics") { if let listSubject { openWindow.statistics(of: listSubject) } }
                 .disabled(listSubject == nil || model.deck == nil)
+            // For the page shown, as the More menu has it: the document's page, or the list's dossier, author
+            // or the like (BrowserModel.shownPage); dimmed for the other lists and while Favorites is hidden.
+            let page = browser?.shownPage
+            FavoriteButton(browser: browser, items: page.map { [$0] } ?? [])
+                .disabled(page == nil || browser?.showsFavorites != true)
             // As Music's Song ▸ Get Info, for that document or the titles selected, or in the study
             // window for the card's document, as Open Document is; without ⌘I, which is Format ▸ Italic.
             Button("Get Info") {

@@ -742,8 +742,8 @@ public final class IRStore: Sendable {
     /// the original, its PDF and citation and the images import made of it (`_ir2_<id>_0001.png` …),
     /// which go to Anki's media trash (media.trash, beside the media folder)
     /// as Anki's Check Media moves unused files there, so the next media sync
-    /// deletes them elsewhere too; then its place in the dossiers and its info
-    /// (Get Info's). Media files of other names that it shows stay. Returns
+    /// deletes them elsewhere too; then its place in the dossiers and in Favorites,
+    /// and its info (Get Info's). Media files of other names that it shows stay. Returns
     /// the number of cards deleted.
     @discardableResult
     public func deleteDocument(_ docID: String) throws -> Int {
@@ -759,6 +759,11 @@ public final class IRStore: Sendable {
         if dossiers.contains(where: { $0.documents.contains(docID) }) {
             for index in dossiers.indices { dossiers[index].documents.removeAll { $0 == docID } }
             try save(dossiers)
+        }
+        var favorites = try favorites()
+        if favorites.contains(.document(docID)) {
+            favorites.removeAll { $0 == .document(docID) }
+            try save(favorites)
         }
         var info = try documentInfo()
         if info.removeValue(forKey: docID) != nil { try save(info) }

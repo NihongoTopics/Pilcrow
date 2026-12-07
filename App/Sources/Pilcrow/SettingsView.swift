@@ -206,18 +206,22 @@ private struct NumberField: View {
 /// under "Show these items in the sidebar:" (Sidebars: "When possible, let
 /// people customize the contents of a sidebar"). The rows at the top, then the
 /// sections, each as a whole, as Finder's Tags section is one item there
-/// (Recent Tags). A section's checkbox is never dimmed: Authors, Subjects,
-/// Classifications, Websites and Types are left out of the sidebar while no document has one,
-/// and the checkbox says whether they are shown once one does.
+/// (Recent Tags). A section's checkbox is never dimmed: Favorites is left out of the sidebar
+/// while it has nothing, and the checkbox says whether it is shown once it has something.
+/// The titles line up after symbols of different widths, as the sidebar's own do: each label
+/// reserves the width of the widest symbol, Collection's books (19 points at this size), and
+/// centers each symbol in it, as the sidebar centers its own. Outside a sidebar, SwiftUI starts
+/// each title where its symbol ends (macOS 27, 2026-12-07).
 private struct SidebarSettings: View {
     let model: CollectionModel
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Show these items in the sidebar:")
-            checkboxes([.today, .recentlyStudied, .bookmarks, .reminders, .collection, .tiers])
+            checkboxes(BrowserModel.SidebarOption.rows)
             checkboxes(BrowserModel.SidebarOption.sections)
         }
+        .labelReservedIconWidth(20)
         .padding(20)
         .frame(width: 360, alignment: .leading)
     }

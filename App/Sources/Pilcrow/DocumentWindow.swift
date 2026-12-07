@@ -55,7 +55,7 @@ struct DocumentWindow: View {
         ZStack {
             if !exists {
                 ContentUnavailableView(
-                    content.copy == .pdf ? "No PDF" : "No Document", systemImage: "doc",
+                    content.copy == .pdf ? "No PDF" : "No Document", systemImage: "text.document",
                     description: Text("“\(content.title)” no longer has this file."))
             } else if content.copy == .pdf {
                 PDFPageView(file: content.file, modified: modified)

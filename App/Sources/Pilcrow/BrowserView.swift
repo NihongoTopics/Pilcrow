@@ -4,8 +4,8 @@ import UniformTypeIdentifiers
 import WebKit
 
 /// The browser window, laid out like an album in Music but quieter: Today,
-/// Collection and Tiers, the dossiers, the authors, the classifications, the subjects and
-/// the types in the sidebar, as Music has its playlists there; the chosen list's paragraph cards or documents as the "tracks";
+/// Collection and Tiers, the favorites and the dossiers in the sidebar, as Music has its playlists
+/// there; the chosen list's paragraph cards or documents as the "tracks";
 /// the selected card's preview above the paragraph card's cards, or with no
 /// card selected, the list's documents. Double-clicking a title opens its
 /// document's page over the list, with a back button in the toolbar.
@@ -40,7 +40,7 @@ struct BrowserView: View {
 
     var body: some View {
         NavigationSplitView {
-            List(selection: $browser.selection) {
+            List(selection: $browser.selectedRow) {
                 // Today, Recently Studied, Bookmarks, Reminders, Collection and Tiers at the top, with no section,
                 // as Music's Home, New and Radio are above its Library and Playlists sections.
                 // Settings ▸ Sidebar hides any of them, and any of the sections below.
@@ -70,6 +70,15 @@ struct BrowserView: View {
                 // The sections below collapse and expand, with the arrow their headings show under the
                 // pointer, as the sections of Finder's and Mail's sidebars do (Sidebars: "Group hierarchy
                 // with disclosure controls if your app has a lot of content"; Section's isExpanded).
+                // Favorites, above Dossiers, as Mail's Favorites is above its mailboxes: dossiers, documents,
+                // and authors, subjects, classifications, websites and types, each with its symbol
+                // (SidebarItem.symbol), dragged into any order, as the dossiers are. None, no section.
+                if shows(.favorites), !browser.favoriteItems.isEmpty {
+                    Section("Favorites", isExpanded: expanded(.favorites)) {
+                        ForEach(browser.favoriteItems, id: \.self, content: favoriteRow)
+                            .onMove(perform: browser.moveFavorites)
+                    }
+                }
                 if shows(.dossiers) {
                     Section(isExpanded: expanded(.dossiers)) {
                         ForEach(browser.dossiers, content: dossierRow)
@@ -93,23 +102,12 @@ struct BrowserView: View {
                         .accessibilityElement(children: .contain)
                     }
                 }
-                // The authors, subjects, classifications, websites and types the documents have, in the
-                // fields' order (IRInfoField); none, no section. Each section is named with the plural of what it lists,
-                // as Finder's Locations and Tags and Mail's Mailboxes and Smart Mailboxes are.
-                ForEach(IRInfoField.allCases, id: \.self) { field in
-                    let option = BrowserModel.SidebarOption(field), values = browser.infoValues[field]
-                    if shows(option), !values.isEmpty {
-                        Section(option.title, isExpanded: expanded(option)) {
-                            ForEach(values, id: \.self) { infoRow($0, of: field) }
-                        }
-                    }
-                }
             }
             // The sidebar always has a row chosen: Command-clicking the chosen row
             // chooses it again. Unless no row is left, as Settings ▸ Sidebar hides
             // every row there is.
-            .onChange(of: browser.selection) { old, new in
-                if new == nil, let old, browser.shownItems.contains(old) { browser.selection = old }
+            .onChange(of: browser.selectedRow) { old, new in
+                if new == nil, let old, browser.shownItems.contains(old.item) { browser.selectedRow = old }
             }
             // A dossier whose name is to be typed in its row has to be in sight: Dossiers expands for it.
             .onChange(of: browser.namingDossier) {
@@ -122,13 +120,18 @@ struct BrowserView: View {
                 if browser.namingDossier == nil { focus = .list }
             })
             // The menu bar's commands for the row Control-clicked (Context
-            // menus): a list's items (ListMenuItems); the empty part of the sidebar has File ▸ New Dossier (while the
+            // menus): a list's items (ListMenuItems), or a favorite document's (DocumentMenuItems); the
+            // empty part of the sidebar has File ▸ New Dossier (while the
             // sidebar shows Dossiers), as the empty part of a Finder window has
             // New Folder. An item that doesn't apply is left out, not dimmed
             // (Context menus: "Hide unavailable menu items, don't dim them").
-            .contextMenu(forSelectionType: BrowserModel.SidebarItem.self) { items in
-                if let item = items.first {
-                    ListMenuItems(model: model, browser: browser, item: item, inSidebar: true)
+            .contextMenu(forSelectionType: BrowserModel.SidebarRow.self) { rows in
+                if let item = rows.first?.item {
+                    if let id = item.document {
+                        DocumentMenuItems(browser: browser, documentIDs: [id])
+                    } else {
+                        ListMenuItems(model: model, browser: browser, item: item, inSidebar: true)
+                    }
                 } else if browser.showsDossiers {
                     Button("New Dossier") { browser.newDossier(inSidebar: true) }
                 }
@@ -315,8 +318,7 @@ struct BrowserView: View {
 
     /// A row at the top, with its name and symbol, or another symbol given.
     private func sidebarRow(_ item: BrowserModel.SidebarItem, _ symbol: String? = nil) -> some View {
-        let option = BrowserModel.SidebarOption(item)
-        return listRow(Label(option.title, systemImage: symbol ?? option.symbol), item)
+        listRow(Label(browser.name(of: item), systemImage: symbol ?? item.symbol), .init(item: item))
     }
 
     /// A sidebar row, which chooses its list. While a document's page is open over that list, the
@@ -324,13 +326,13 @@ struct BrowserView: View {
     /// General, and App Store with Categories (seen on macOS 27, 2026-11-25). Clicking the chosen row
     /// doesn't change the selection, so the click is also read as a tap. On another row, the tap
     /// comes before the selection changes, finds the old row still chosen, and does nothing.
-    private func listRow(_ label: some View, _ item: BrowserModel.SidebarItem) -> some View {
+    private func listRow(_ label: some View, _ row: BrowserModel.SidebarRow) -> some View {
         label
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(.rect)
-            .tag(item)
+            .tag(row)
             .simultaneousGesture(TapGesture().onEnded {
-                if browser.selection == item { browser.path = [] }
+                if browser.selectedRow == row { browser.path = [] }
             })
     }
 
@@ -347,14 +349,18 @@ struct BrowserView: View {
         }
     }
 
-    /// An author, subject, classification, website or type, whose list is the documents that have it, with
-    /// its section's symbol (SidebarOption.symbol).
-    private func infoRow(_ name: String, of field: IRInfoField) -> some View {
-        listRow(
-            Label(name, systemImage: BrowserModel.SidebarOption(field).symbol)
+    /// A favorite: a dossier, whose list it shows and which takes titles dropped on it, as its row in
+    /// Dossiers does; an author, subject, classification, website or type, whose list is the documents
+    /// that have it; or a document, whose page it shows.
+    private func favoriteRow(_ item: BrowserModel.SidebarItem) -> some View {
+        let name = browser.name(of: item)
+        let dossierID: String? = if case .dossier(let id) = item { id } else { nil }
+        return listRow(
+            Label(name, systemImage: item.symbol)
                 .lineLimit(1)
                 .help(name),
-            .info(field, name))
+            .init(item: item, inFavorites: true))
+        .takesDocuments(into: dossierID, browser)
     }
 
     /// A dossier, which takes titles dropped on it from a list's documents (as
@@ -373,16 +379,10 @@ struct BrowserView: View {
                         .help(dossier.name)
                 }
             } icon: {
-                Image(systemName: "folder")
+                Image(systemName: BrowserModel.SidebarItem.dossier(dossier.id).symbol)
             },
-            .dossier(dossier.id))
-        // A copy (dropConfiguration): the documents stay where they were dragged from. macOS 26's
-        // dropDestination(for:isEnabled:action:) refuses a drop without a configuration; the
-        // older dropDestination(for:action:isTargeted:) is deprecated.
-        .dropDestination(for: DocumentDrag.self) { documents, _ in
-            browser.add(documents.map(\.id), to: dossier.id)
-        }
-        .dropConfiguration { _ in DropConfiguration(operation: .copy) }
+            .init(item: .dossier(dossier.id)))
+        .takesDocuments(into: dossier.id, browser)
     }
 
     static let windowID = "browser"
@@ -394,6 +394,17 @@ struct BrowserView: View {
 }
 
 private extension View {
+    /// A dossier's row in the sidebar takes titles dropped on it, as a copy (dropConfiguration): the
+    /// documents stay where they were dragged from. macOS 26's dropDestination(for:isEnabled:action:)
+    /// refuses a drop without a configuration; the older dropDestination(for:action:isTargeted:) is
+    /// deprecated. Another row (no dossier) takes none.
+    func takesDocuments(into dossierID: String?, _ browser: BrowserModel) -> some View {
+        dropDestination(for: DocumentDrag.self, isEnabled: dossierID != nil) { documents, _ in
+            if let dossierID { browser.add(documents.map(\.id), to: dossierID) }
+        }
+        .dropConfiguration { _ in DropConfiguration(operation: .copy) }
+    }
+
     /// Scrolls the tables inside to the row, each time it is revealed anew.
     func scrollsToRevealedRow(_ row: BrowserModel.RowToReveal?) -> some View {
         ScrollViewReader { proxy in
@@ -552,7 +563,7 @@ private struct BrowserToolbar: ViewModifier {
                 }
             }
             .menuIndicator(.hidden)
-            .disabled(browser.pageDocument == nil && !ListMenuItems.apply(to: browser.listed, model))
+            .disabled(browser.pageDocument == nil && !ListMenuItems.apply(to: browser.listed, browser, model))
             .help("More")
         }
     }
@@ -637,8 +648,10 @@ private struct DocumentMenuItems: View {
         let documents = documentIDs.compactMap { id in browser.documents.first { $0.id == id } }
         if !documents.isEmpty {
             // A separator only before a group that has items, as the groups come and go.
-            if browser.showsDossiers || !browser.dossiers.isEmpty {
-                DossierMenuItems(browser: browser, documents: documents)
+            let dossiers = browser.showsDossiers || !browser.dossiers.isEmpty
+            if dossiers || browser.showsFavorites {
+                if dossiers { DossierMenuItems(browser: browser, documents: documents) }
+                if browser.showsFavorites { FavoriteButton(browser: browser, items: documents.map { .document($0.id) }) }
                 Divider()
             }
             if documents.count == 1, let document = documents.first {
@@ -698,8 +711,9 @@ private struct ListMenuItems: View {
     @Environment(\.openWindow) private var openWindow
 
     /// Whether the list has items in the More menu.
-    static func apply(to item: BrowserModel.SidebarItem?, _ model: CollectionModel) -> Bool {
-        if case .dossier = item { true } else { model.deck != nil && item?.statisticsSubject != nil }
+    static func apply(to item: BrowserModel.SidebarItem?, _ browser: BrowserModel, _ model: CollectionModel) -> Bool {
+        if case .dossier = item { return true }
+        return model.deck != nil && item?.statisticsSubject != nil || browser.showsFavorites && item?.favorite != nil
     }
 
     var body: some View {
@@ -712,6 +726,9 @@ private struct ListMenuItems: View {
             if let subject = item.statisticsSubject {
                 Button("Show List Statistics") { openWindow.statistics(of: subject) }
             }
+        }
+        if browser.showsFavorites, item.favorite != nil {
+            FavoriteButton(browser: browser, items: [item])
         }
         if case .dossier(let id) = item, let dossier = browser.dossiers.first(where: { $0.id == id }) {
             if model.deck != nil { Divider() }
@@ -761,6 +778,23 @@ struct DossierMenuItems: View {
         ForEach(dossiers) { dossier in
             Button(dossier.name) { browser?.add(ids, to: dossier.id) }
                 .disabled(ids.isEmpty)
+        }
+    }
+}
+
+/// Add to Favorites, for the page shown (File, More) or the items Control-clicked: a dossier, a
+/// document, an author or the like, or several documents or authors; Remove from Favorites for
+/// those all in Favorites, a label that changes as Bookmark Card's does (Menus, Toggled items).
+/// Mail's sidebar has Add to Favorites and Remove from Favorites for its mailboxes (Mail Help,
+/// "Use favorite mailboxes"; its context menu, macOS 27). Left out of the context menus and the
+/// More menu while Settings ▸ Sidebar hides Favorites, where what it adds would be out of sight.
+struct FavoriteButton: View {
+    let browser: BrowserModel?
+    let items: [BrowserModel.SidebarItem]
+
+    var body: some View {
+        Button(browser?.areFavorites(items) == true ? "Remove from Favorites" : "Add to Favorites") {
+            browser?.toggleFavorites(items)
         }
     }
 }
@@ -957,19 +991,22 @@ private struct DocumentPane: View {
     // going from one list to another changes the rows, not the views.
     var body: some View {
         NavigationStack(path: $browser.path) {
-            listPage(shows: browser.listedPosition.depth == 0)
-                .navigationDestination(for: BrowserModel.Page.self) { page in
-                    switch page {
-                    case .document:
-                        documentPage
-                            .overlay {
-                                if let error = browser.error { errorView(error) }
-                            }
-                            .modifier(toolbar)
-                    case .list(let item):
-                        listPage(shows: browser.listedPosition.depth > 0 && browser.listed == item)
-                    }
+            Group {
+                // A document chosen in Favorites has its page in place of the sidebar's list.
+                if browser.selection?.document != nil {
+                    shownDocumentPage
+                } else {
+                    listPage(shows: browser.listedPosition.depth == 0)
                 }
+            }
+            .navigationDestination(for: BrowserModel.Page.self) { page in
+                switch page {
+                case .document:
+                    shownDocumentPage
+                case .list(let item):
+                    listPage(shows: browser.listedPosition.depth > 0 && browser.listed == item)
+                }
+            }
         }
         // The list opened or gone back to has the keyboard if the list left
         // behind had it, as Finder's files do after Back. SwiftUI still has
@@ -1018,6 +1055,15 @@ private struct DocumentPane: View {
             }
         }
         .modifier(toolbar)
+    }
+
+    /// A document's page, with the browser's toolbar, and an error over it if the documents couldn't be read.
+    private var shownDocumentPage: some View {
+        documentPage
+            .overlay {
+                if let error = browser.error { errorView(error) }
+            }
+            .modifier(toolbar)
     }
 
     private func errorView(_ error: String) -> some View {
@@ -1228,7 +1274,8 @@ private struct DocumentPane: View {
     /// playlist as Artists, sorted as the list's documents are. One is chosen at a time, the first to
     /// begin with, and the right pane shows its documents, as Music shows the chosen artist's songs.
     /// Double-clicking one, or Return, opens its page over the list, as a title opens its document's:
-    /// its list as its row in the sidebar shows it, as Finder opens a folder from a list in its own view.
+    /// its list as its row in Favorites shows it, as Finder opens a folder from a list in its own view.
+    /// Control-clicking one, or one of several selected, has Add to Favorites for them (FavoriteButton).
     private func infoTable(_ field: IRInfoField) -> some View {
         Table(browser.infoRows, selection: $browser.infoSelection, sortOrder: $browser.infoSort) {
             TableColumn("Name", value: \.name, comparator: .localizedStandard) { row in
@@ -1239,7 +1286,12 @@ private struct DocumentPane: View {
             .customizationID("name")
         }
         .focused(focus, equals: .list)
-        .contextMenu(forSelectionType: String.self) { _ in
+        // Add to Favorites, for the one Control-clicked or those selected, in the list's order.
+        .contextMenu(forSelectionType: String.self) { names in
+            let ordered = browser.infoRows.map(\.name).filter(names.contains)
+            if browser.showsFavorites, !ordered.isEmpty {
+                FavoriteButton(browser: browser, items: ordered.map { .info(field, $0) })
+            }
         } primaryAction: { names in
             if let name = names.first { browser.open(.info(field, name)) }
         }
@@ -1852,11 +1904,11 @@ private struct CardPane: View {
             DocumentPageView(file: file, modified: DocumentPageView.modified(file))
         } else if browser.selectsSeveral {
             // As Mail's viewer shows "2 Mailboxes Selected" for several mailboxes.
-            ContentUnavailableView("\(browser.selectedDocuments.count) Documents Selected", systemImage: "doc")
+            ContentUnavailableView("\(browser.selectedDocuments.count) Documents Selected", systemImage: "text.document")
         } else if !browser.listDocuments.isEmpty {
             documents
         } else if browser.list != nil || browser.tiers != nil {
-            ContentUnavailableView("No Documents", systemImage: "doc.text")
+            ContentUnavailableView("No Documents", systemImage: "text.document")
         } else {
             // While the first list is read: a view with nothing in it, so the
             // pane keeps its width (inspectorColumnWidth), which

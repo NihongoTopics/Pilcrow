@@ -3,10 +3,9 @@ import Foundation
 import Observation
 import SwiftUI
 
-/// What the browser shows: the sidebar's lists (Today, Recently Studied, Bookmarks, the dossiers, the
-/// authors, the classifications, the subjects, the types, Collection and Tiers), the paragraph cards or the documents of the one
-/// chosen, or a document's page opened from them, and the selected paragraph
-/// card's cards.
+/// What the browser shows: the sidebar's lists (Today, Recently Studied, Bookmarks, Reminders, Collection,
+/// Tiers, the favorites and the dossiers), the paragraph cards or the documents of the one chosen, or a
+/// document's page, chosen in Favorites or opened from a list, and the selected paragraph card's cards.
 @MainActor
 @Observable
 final class BrowserModel {
@@ -20,11 +19,12 @@ final class BrowserModel {
     private(set) var documents: [IRDocument] = [] {
         didSet { infoValues = InfoValues(documents) }
     }
-    /// The authors, subjects, classifications, websites and types the documents have: the sidebar's rows
-    /// under those headings, there while a document has them, the groups of the views that gather documents
-    /// (ListView), and what Get Info suggests.
+    /// The authors, subjects, classifications, websites and types the documents have: the groups of the
+    /// views that gather documents (ListView), what Get Info suggests, and the favorites of them shown.
     private(set) var infoValues = InfoValues()
     private(set) var dossiers: [IRDossier] = []
+    /// The favorites, all of them, in their order; the sidebar shows those that are there (favoriteItems).
+    private(set) var favorites: [IRFavorite] = []
     /// The bookmarked cards, for the paragraph cards' bookmarks and the cards' menu items.
     private(set) var bookmarks = IRBookmarks()
     /// The list the middle column shows, its documents in their own order, and
@@ -85,8 +85,31 @@ final class BrowserModel {
     var selection: SidebarItem? = .today {
         didSet {
             guard selection != oldValue else { return }
+            selectionInFavorites = false
             heldLists = [:]
             path = []
+        }
+    }
+    /// Whether the row chosen is the one in Favorites, for a dossier, which has a row in Dossiers too.
+    /// Pilcrow choosing a row (New Dossier, Rename Dossier) chooses it where it always is, in Dossiers.
+    private var selectionInFavorites = false
+    /// The sidebar's selection: the item chosen, in the row chosen, which is in Favorites if it is
+    /// chosen there or has no other row (a document, an author and the like, a dossier while Dossiers
+    /// is hidden).
+    var selectedRow: SidebarRow? {
+        get {
+            guard let selection else { return nil }
+            let elsewhere = switch selection {
+            case .dossier: showsDossiers
+            case .info, .document: false
+            case .today, .recentlyStudied, .bookmarks, .reminders, .collection, .tiers: true
+            }
+            let inFavorites = showsFavorites && isFavorite(selection) && (selectionInFavorites || !elsewhere)
+            return SidebarRow(item: selection, inFavorites: inFavorites)
+        }
+        set {
+            selection = newValue?.item
+            selectionInFavorites = newValue?.inFavorites == true
         }
     }
     /// What Settings ▸ Sidebar leaves out of the sidebar. A chosen row left out gives way
@@ -198,7 +221,7 @@ final class BrowserModel {
     }
 
     /// A page opened over a list. A document's has its title, its info and its paragraph cards; an
-    /// author's and the like is the list its row in the sidebar has, shown the way chosen for it there,
+    /// author's and the like is the list its row in Favorites has, shown the way chosen for it there,
     /// as Finder opens a folder in the window, and the folder in its sidebar alike.
     enum Page: Hashable {
         case document(String)
@@ -218,8 +241,11 @@ final class BrowserModel {
     /// Where the window's list is: the last list page's, else the sidebar's. The one place that says
     /// which list is shown; the sidebar, opening a list page and going back change it, and the list
     /// follows, given back as it was held (giveBackHeldList) or read (loadList).
+    /// A document chosen in Favorites has its page in place of a list, so no list is shown under it.
     var listPosition: ListPosition {
-        guard let index = path.lastIndex(where: { $0.item != nil }) else { return ListPosition(item: selection) }
+        guard let index = path.lastIndex(where: { $0.item != nil }) else {
+            return ListPosition(item: selection?.document == nil ? selection : nil)
+        }
         return ListPosition(item: path[index].item, depth: index + 1)
     }
     /// Each list a list page is opened over, as it was shown, by its depth: given back at once on going
@@ -294,15 +320,14 @@ final class BrowserModel {
 
     /// The sidebar's rows, in its order, without those Settings ▸ Sidebar hides.
     var shownItems: [SidebarItem] {
-        let rows: [SidebarItem] = [.today, .recentlyStudied, .bookmarks, .reminders, .collection, .tiers]
-            + dossiers.map { .dossier($0.id) }
-            + IRInfoField.allCases.flatMap { field in infoValues[field].map { .info(field, $0) } }
-        return rows.filter { !hiddenSidebarItems.contains(SidebarOption($0)) }
+        SidebarOption.rows.filter { !hiddenSidebarItems.contains($0) }.compactMap(\.item)
+            + (showsFavorites ? favoriteItems : [])
+            + (showsDossiers ? dossiers.map { .dossier($0.id) } : [])
     }
 
-    /// A sidebar has a row chosen while it shows any (BrowserView): a chosen dossier,
-    /// author, subject, classification, website or type that is gone, a row Settings ▸ Sidebar hides,
-    /// or none, gives way to the first row shown.
+    /// A sidebar has a row chosen while it shows any (BrowserView): a chosen dossier, document,
+    /// author or the like that is gone, a row Settings ▸ Sidebar hides, or none, gives way to the
+    /// first row shown.
     func keepSelectionShown() {
         if let selection, shownItems.contains(selection) { return }
         selection = shownItems.first
@@ -310,6 +335,8 @@ final class BrowserModel {
 
     /// Whether the sidebar shows Dossiers, where New Dossier puts the dossier it makes.
     var showsDossiers: Bool { !hiddenSidebarItems.contains(.dossiers) }
+    /// Whether the sidebar shows Favorites, where Add to Favorites puts what it adds.
+    var showsFavorites: Bool { !hiddenSidebarItems.contains(.favorites) }
 
     private var store: IRStore? { collection.store }
     /// How many paragraph cards Recently Studied lists.
@@ -342,9 +369,10 @@ final class BrowserModel {
     private var selectedFor: String?
 
     var listParagraph: IRListParagraph? { list?.paragraph(id: listParagraphID) }
-    /// The document whose page is shown over the list.
+    /// The document whose page is shown: over the list, or in place of one, chosen in Favorites.
     var pageDocumentID: String? {
-        if case .document(let id) = path.last { id } else { nil }
+        if case .document(let id) = path.last { return id }
+        return path.isEmpty ? selection?.document : nil
     }
     /// The document whose page is shown.
     var pageDocument: IRDocument? { documents.first { $0.id == pageDocumentID } }
@@ -489,12 +517,15 @@ final class BrowserModel {
         return selectsSeveral ? severalTitles : shownDocument.map { [$0] } ?? []
     }
     /// The list's name, as its header has it.
-    var listTitle: String {
-        switch listed {
+    var listTitle: String { listed.map(name) ?? "" }
+
+    /// A row's name: a dossier's, an author's or the like's, a document's title, or a row's at the top.
+    func name(of item: SidebarItem) -> String {
+        switch item {
         case .dossier(let id): dossiers.first { $0.id == id }?.name ?? ""
         case .info(_, let name): name
-        case let item?: SidebarOption(item).title
-        case nil: ""
+        case .document(let id): documents.first { $0.id == id }?.title ?? ""
+        case .today, .recentlyStudied, .bookmarks, .reminders, .collection, .tiers: SidebarOption(item)?.title ?? ""
         }
     }
     /// The file the right pane shows for a document when no card is selected.
@@ -546,8 +577,8 @@ final class BrowserModel {
     private func readChanges(_ store: IRStore) async throws {
         let revision = try await inBackground { try store.revision() }
         guard revision != self.revision else { return }
-        (documents, dossiers, bookmarks) = try await inBackground {
-            (try store.documents(), try store.dossiers(), try store.bookmarks())
+        (documents, dossiers, favorites, bookmarks) = try await inBackground {
+            (try store.documents(), try store.dossiers(), try store.favorites(), try store.bookmarks())
         }
         self.revision = revision
         reads = [:]
@@ -567,7 +598,8 @@ final class BrowserModel {
         guard let store else { return }
         do {
             try await readChanges(store)
-            // No row chosen, as Settings ▸ Sidebar hides every row there is: no list.
+            // No list: no row chosen, as Settings ▸ Sidebar hides every row there is, or a document
+            // chosen in Favorites, whose page is shown in its place.
             let position = listPosition
             guard let item = position.item else {
                 leaveList(for: position)
@@ -675,6 +707,9 @@ final class BrowserModel {
         case .tiers:
             let all = documents
             return ListRead(tiers: try await inBackground { try store.tiers(of: all) })
+        case .document:
+            // Never read as a list: its page is shown in place of one (listPosition).
+            return nil
         }
     }
 
@@ -1371,6 +1406,10 @@ final class BrowserModel {
     func delete(dossier id: String) {
         dossiers.removeAll { $0.id == id }
         saveDossiers()
+        if favorites.contains(.dossier(id)) {
+            favorites.removeAll { $0 == .dossier(id) }
+            saveFavorites()
+        }
         keepSelectionShown()
     }
 
@@ -1391,6 +1430,77 @@ final class BrowserModel {
         saveDossiers()
         if let id = pageDocumentID, ids.contains(id) { path.removeLast() }
         await loadList()
+    }
+
+    // MARK: - Favorites
+
+    /// The favorites the sidebar shows, in their order: those whose dossier, document, or author or the
+    /// like is there. One that isn't stays among the favorites, and is shown again once it is: an author
+    /// that no document has any longer comes back when a document has that author again.
+    var favoriteItems: [SidebarItem] {
+        favorites.map(SidebarItem.init).filter { item in
+            switch item {
+            case .dossier(let id): dossiers.contains { $0.id == id }
+            case .document(let id): documents.contains { $0.id == id }
+            case .info(let field, let name): infoValues[field].contains(name)
+            case .today, .recentlyStudied, .bookmarks, .reminders, .collection, .tiers: false
+            }
+        }
+    }
+
+    func isFavorite(_ item: SidebarItem) -> Bool {
+        item.favorite.map(favorites.contains) ?? false
+    }
+
+    /// Whether Add to Favorites would remove the items: they are all favorites, as Remove Bookmarks is
+    /// for cards that all have one.
+    func areFavorites(_ items: [SidebarItem]) -> Bool {
+        let chosen = items.compactMap(\.favorite)
+        return !chosen.isEmpty && chosen.allSatisfy(favorites.contains)
+    }
+
+    /// The page shown, for File ▸ Add to Favorites and the More menu: the document's page, else the list's
+    /// dossier, author or the like; none for the other lists, which have their rows at the top.
+    var shownPage: SidebarItem? {
+        if let id = pageDocumentID { return .document(id) }
+        return listed?.favorite == nil ? nil : listed
+    }
+
+    /// Add to Favorites: the items go after the favorites there, as documents go into a dossier; or,
+    /// all favorites already, Remove from Favorites takes them out, and a chosen one gives way to the
+    /// first row shown if it has no other row.
+    func toggleFavorites(_ items: [SidebarItem]) {
+        let chosen = items.compactMap(\.favorite)
+        guard !chosen.isEmpty else { return }
+        if areFavorites(items) {
+            favorites.removeAll(where: chosen.contains)
+        } else {
+            favorites += chosen.filter { !favorites.contains($0) }
+        }
+        saveFavorites()
+        keepSelectionShown()
+    }
+
+    /// Puts favorites dragged in the sidebar where they were dropped, as dossiers are (moveDossiers).
+    /// Those not shown, whose author or the like no document has, go after the others.
+    func moveFavorites(from offsets: IndexSet, to destination: Int) {
+        var shown = favoriteItems.compactMap(\.favorite)
+        shown.move(fromOffsets: offsets, toOffset: destination)
+        favorites = shown + favorites.filter { !shown.contains($0) }
+        saveFavorites()
+    }
+
+    private func saveFavorites() {
+        guard let store else { return }
+        let favorites = favorites
+        Task {
+            do {
+                try await inBackground { try store.save(favorites) }
+            } catch {
+                // In an alert; the sidebar shows the favorites as changed until they are read again.
+                report(.init(title: "Couldn’t save the favorites", message: error.localizedDescription))
+            }
+        }
     }
 
     private func saveDossiers() {

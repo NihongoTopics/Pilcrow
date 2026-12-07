@@ -19,13 +19,13 @@ import Foundation
 ///    target's name, and the copy is exported with Anki's .apkg exporter, with
 ///    scheduling and review history, without presets.
 /// 3. The document files (`_ir2_<id>.html`, `.orig.html`, `.pdf`, `.bib`, and every file in
-///    the media folder that a document shows), and the files of the dossiers, Get
-///    Info's info, the names Settings ▸ Citations gives entry types and Settings ▸
-///    General's study settings (`_ir2_dossiers.json`, `_ir2_info.json`,
-///    `_ir2_citation_types.json`, `_ir2_study.json`), are copied to the
+///    the media folder that a document shows), and the files of the dossiers, the
+///    favorites, Get Info's info, the names Settings ▸ Citations gives entry types and
+///    Settings ▸ General's study settings (`_ir2_dossiers.json`, `_ir2_favorites.json`,
+///    `_ir2_info.json`, `_ir2_citation_types.json`, `_ir2_study.json`), are copied to the
 ///    target's media folder where they are missing or different, whether the
 ///    document has cards or not: a document whose cards were all discarded is
-///    still one. Anki and the add-on only keep those four files, so Anki's
+///    still one. Anki and the add-on only keep those five files, so Anki's
 ///    media sync carries them from one Mac to another.
 ///    A document deleted in the source isn't copied, and once the package is
 ///    imported, its files go to the target's media trash (media.trash, beside

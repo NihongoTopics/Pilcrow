@@ -199,7 +199,7 @@ struct BrowserView: View {
         // For several documents, as Notes asks "Are you sure you want to delete these 3 notes?".
         .alert(
             Self.deleteQuestion(browser.documentsToDelete),
-            isPresented: Binding { !browser.documentsToDelete.isEmpty } set: { if !$0 { browser.documentsToDelete = [] } },
+            isPresented: $browser.documentsToDelete.isPresented,
             presenting: browser.documentsToDelete
         ) { documents in
             // Music's Delete Song and Delete Songs, for its Delete from Library.
@@ -218,7 +218,7 @@ struct BrowserView: View {
         // uncommon destructive action that can't be undone).
         .alert(
             Self.postponeQuestion(browser.documentsToPostpone),
-            isPresented: Binding { !browser.documentsToPostpone.isEmpty } set: { if !$0 { browser.documentsToPostpone = [] } },
+            isPresented: $browser.documentsToPostpone.isPresented,
             presenting: browser.documentsToPostpone
         ) { documents in
             Button(Self.postponeTitle(documents)) { Task { await browser.postpone(documents) } }
@@ -233,7 +233,7 @@ struct BrowserView: View {
         // Asks first, as Photos asks before Delete Album; the documents stay, as an album's photos do.
         .alert(
             "Are you sure you want to delete the dossier “\(browser.dossierToDelete?.name ?? "")”?",
-            isPresented: Binding { browser.dossierToDelete != nil } set: { if !$0 { browser.dossierToDelete = nil } },
+            isPresented: $browser.dossierToDelete.isPresented,
             presenting: browser.dossierToDelete
         ) { dossier in
             Button("Delete") { browser.delete(dossier: dossier.id) }
@@ -245,7 +245,7 @@ struct BrowserView: View {
         // edit information for multiple items?" with Edit Items.
         .alert(
             "Are you sure you want to edit information for multiple documents?",
-            isPresented: Binding { !browser.documentsToGetInfo.isEmpty } set: { if !$0 { browser.documentsToGetInfo = [] } },
+            isPresented: $browser.documentsToGetInfo.isPresented,
             presenting: browser.documentsToGetInfo
         ) { documents in
             Button("Edit Documents") { Task { await browser.editInfo(of: documents) } }
@@ -277,7 +277,7 @@ struct BrowserView: View {
         // after FileDialogs because a file panel takes its message and button from every view
         // around it, and Import Document…'s message would otherwise be its own.
         .fileExporter(
-            isPresented: Binding { browser.citationsToExport != nil } set: { if !$0 { browser.citationsToExport = nil } },
+            isPresented: $browser.citationsToExport.isPresented,
             document: browser.citationsToExport, contentType: .bibtex, defaultFilename: "Citations"
         ) { result in
             if case .failure(let error) = result {

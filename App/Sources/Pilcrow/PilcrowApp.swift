@@ -354,7 +354,7 @@ private struct MenuCommands: Commands {
             Divider()
             // An option of how studying goes on, shown by its checkmark (Human
             // Interface Guidelines, Menus: toggled items).
-            Toggle("Infinite Review", isOn: Binding { model.infiniteReview } set: { model.infiniteReview = $0 })
+            Toggle("Infinite Review", isOn: Bindable(model).infiniteReview)
             Divider()
             // ⌘Return, as where text is typed, so also while the paragraph is being edited.
             Button("Flip") { Task { await review?.showAnswer() } }
@@ -720,6 +720,30 @@ extension View {
         } message: {
             Text(alerts.wrappedValue.first?.message ?? "")
         }
+    }
+}
+
+/// What an alert or a panel presents while it is there: a value, or a list
+/// that isn't empty. Dismissing the alert clears it.
+protocol Presentable {
+    var isAbsent: Bool { get }
+    static var absent: Self { get }
+}
+
+extension Optional: Presentable {
+    var isAbsent: Bool { self == nil }
+    static var absent: Self { nil }
+}
+
+extension Array: Presentable {
+    var isAbsent: Bool { isEmpty }
+    static var absent: Self { [] }
+}
+
+extension Binding where Value: Presentable {
+    /// For an alert's or a panel's isPresented: true while the value is there.
+    var isPresented: Binding<Bool> {
+        Binding<Bool> { !wrappedValue.isAbsent } set: { if !$0 { wrappedValue = .absent } }
     }
 }
 

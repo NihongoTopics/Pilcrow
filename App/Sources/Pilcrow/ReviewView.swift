@@ -46,7 +46,7 @@ struct ReviewView: View {
         // Go ▸ Back and Forward, after a link within the card's document was followed.
         .focusedSceneValue(\.places, Places(back: review.canGo.back, forward: review.canGo.forward) { review.go(back: $0) })
         // File ▸ Get Info, for the card's document.
-        .sheet(item: Binding { review.infoDraft } set: { review.infoDraft = $0 }) { draft in
+        .sheet(item: Bindable(review).infoDraft) { draft in
             DocumentInfoSheet(
                 draft: draft, suggestions: review.infoSuggestions, cancel: { review.infoDraft = nil },
                 save: { draft in Task { await review.saveInfo(draft) } })

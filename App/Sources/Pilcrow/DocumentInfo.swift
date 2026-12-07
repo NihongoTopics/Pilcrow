@@ -392,8 +392,7 @@ private struct CitationRow: View {
         }
         .quickLookPreview($preview)
         .alert(
-            "Pilcrow can’t add “\(problem?.name ?? "")”", isPresented: Binding { problem != nil } set: { if !$0 { problem = nil } },
-            presenting: problem
+            "Pilcrow can’t add “\(problem?.name ?? "")”", isPresented: $problem.isPresented, presenting: problem
         ) { _ in
         } message: { problem in
             Text(problem.explanation)

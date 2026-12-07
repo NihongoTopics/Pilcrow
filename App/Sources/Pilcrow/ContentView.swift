@@ -67,7 +67,7 @@ struct ContentView: View {
                 .toolbar(removing: .title)
                 .toolbar(id: Self.toolbarID) { StudyToolbar(review: model.review) }
                 // A save of the card that failed, one alert after another, as the browser tells of a failed import.
-                .alerts(Binding { model.studyAlerts } set: { model.studyAlerts = $0 })
+                .alerts(Bindable(model).studyAlerts)
                 .onAppear { model.studying = true }
                 .onDisappear {
                     // Closing the window finishes studying; the paragraph and fields written on the card are saved

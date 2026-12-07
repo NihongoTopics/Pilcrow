@@ -1876,7 +1876,7 @@ private struct CardPane: View {
 
     /// A document as it is now: the preview shows no other copy.
     private static func file(of document: IRDocument) -> URL {
-        IRStore.documentURL(document.id, in: CollectionModel.mediaFolder)
+        CollectionModel.media.documentURL(document.id)
     }
 
     private static func displayID(_ cardID: Int64, _ answerSide: Bool, _ revision: Int) -> Int {

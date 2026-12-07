@@ -85,7 +85,7 @@ extension IRStore {
     /// Each document's info, by its ID; documents whose info was never set
     /// aren't in it.
     public func documentInfo() throws -> [String: IRDocumentInfo] {
-        try mediaJSON(Self.documentInfoFile) ?? [:]
+        try media.json(Self.documentInfoFile) ?? [:]
     }
 
     /// Sets one document's info, leaving the others' as they are. Info with
@@ -98,7 +98,7 @@ extension IRStore {
     }
 
     func save(_ info: [String: IRDocumentInfo]) throws {
-        try writeMediaJSON(Self.documentInfoFile, info)
+        try media.writeJSON(Self.documentInfoFile, info)
     }
 
     /// A document's info as Get Info starts with it: its own, or for one whose info was never set, the
@@ -118,7 +118,7 @@ extension IRStore {
     /// starts otherwise (plain text and Markdown, documents imported before
     /// import wrote the line, or a page with neither).
     public func byline(_ docID: String) -> (author: String?, date: String?)? {
-        guard let html = try? String(contentsOf: documentURL(docID, original: true), encoding: .utf8),
+        guard let html = try? String(contentsOf: media.documentURL(docID, original: true), encoding: .utf8),
             let match = html.prefixMatch(
                 of: /(?:\s*<!-- ir:source .*? -->\n?)?\s*<h1>.*?<\/h1>\s*<div>(.*?)<\/div>/.dotMatchesNewlines())
         else { return nil }

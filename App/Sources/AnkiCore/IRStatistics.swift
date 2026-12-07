@@ -142,7 +142,7 @@ extension IRStore {
 
     /// Whether a document is in the collection: its original is, as documents() lists them.
     private func isInCollection(_ id: String) -> Bool {
-        FileManager.default.fileExists(atPath: documentURL(id, original: true).path)
+        FileManager.default.fileExists(atPath: media.documentURL(id, original: true).path)
     }
 
     /// Documents' statistics together: their own cards read, or with

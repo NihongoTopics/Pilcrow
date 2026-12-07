@@ -466,7 +466,7 @@ final class ReviewModel {
     /// without a note (irTidy).
     private func tidy(_ irCard: IRCard) async {
         let store = store
-        guard FileManager.default.fileExists(atPath: store.documentURL(irCard.docID).path) else { return }
+        guard FileManager.default.fileExists(atPath: store.media.documentURL(irCard.docID).path) else { return }
         struct Result: Decodable {
             let remove: [Int64]
             let html: String?, texts: [String: String], plain: [String: String]
@@ -550,12 +550,8 @@ final class ReviewModel {
 /// File ▸ Open Document, for the study window's card and the browser's document.
 extension IRStore {
     func canOpen(_ target: ReviewModel.OpenTarget, _ docID: String) -> Bool {
-        switch target {
-        case .source: return Self.webURL(source(docID)) != nil
-        case .original, .current:
-            return FileManager.default.fileExists(atPath: documentURL(docID, original: target == .original).path)
-        case .pdf: return has(.pdf, docID)
-        }
+        guard let copy = target.copy else { return Self.webURL(source(docID)) != nil }
+        return FileManager.default.fileExists(atPath: copy.file(of: docID, in: media).path)
     }
 
     /// Opens the source URL in the default web browser, or the untouched

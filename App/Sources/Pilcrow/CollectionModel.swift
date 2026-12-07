@@ -38,7 +38,7 @@ final class CollectionModel {
     /// created empty if it isn't there, and its media folder beside it.
     static let folder = URL.applicationSupportDirectory.appending(path: "Pilcrow")
     static let collectionURL = folder.appending(path: "collection.anki2")
-    static let mediaFolder = folder.appending(path: "collection.media")
+    static let media = IRMediaFolder(folder.appending(path: "collection.media"))
     /// Where Copy PBIR Decks backs the collection up first.
     static let backups = folder.appending(path: "Backups")
 
@@ -120,8 +120,8 @@ final class CollectionModel {
     var studySettings = IRStudySettings() {
         didSet {
             guard studySettings != oldValue else { return }
-            if studySettings != IRStore.studySettings(in: Self.mediaFolder) {
-                try? IRStore.setStudySettings(studySettings, in: Self.mediaFolder)
+            if studySettings != Self.media.studySettings {
+                try? Self.media.setStudySettings(studySettings)
             }
             review?.autoPostpone = autoPostpone
             // Once the day's limits are written; opening the collection writes them itself.
@@ -221,8 +221,8 @@ final class CollectionModel {
         do {
             // Anki's own strings (intervals, "Answer Card") in the app's language.
             let backend = try Backend(preferredLanguages: Bundle.main.preferredLocalizations)
-            try FileManager.default.createDirectory(at: Self.mediaFolder, withIntermediateDirectories: true)
-            let store = IRStore(backend: backend, mediaFolder: Self.mediaFolder)
+            try FileManager.default.createDirectory(at: Self.media.url, withIntermediateDirectories: true)
+            let store = IRStore(backend: backend, media: Self.media)
             let collection = Self.collectionURL
             let today: UInt32
             (deckIDs, today) = try await inBackground {
@@ -234,7 +234,7 @@ final class CollectionModel {
             self.backend = backend
             self.store = store
             // The collection's own, before today's limits are written with them.
-            studySettings = IRStore.studySettings(in: Self.mediaFolder)
+            studySettings = Self.media.studySettings
             deck = deckIDs[IRDecks.root].map { id in .with { $0.id = id; $0.name = IRDecks.root } }
             try await readHealth(of: today, store)
             await applyLimits()

@@ -1,14 +1,14 @@
 import Foundation
 
 /// A file Get Info adds to a document, kept beside its other files
-/// (IRStore.url(of:_:)): its PDF, and its citation, a BibTeX file with the
+/// (IRMediaFolder.url(of:_:)): its PDF, and its citation, a BibTeX file with the
 /// document's reference. The raw value is the file's extension.
 public enum IRAttachment: String, CaseIterable, Sendable {
     case pdf
     case citation = "bib"
 }
 
-extension IRStore {
+extension IRMediaFolder {
     /// The file of the names Settings ▸ Citations gave entry types.
     static let citationTypeNamesFile = "_ir2_citation_types.json"
 
@@ -17,14 +17,14 @@ extension IRStore {
     /// Anki keeps its scheduling and editing preferences in the collection,
     /// so they go where the documents go (Copy PBIR Decks, Anki's media sync)
     /// and every Mac fills in the same Type. Empty while none is changed.
-    public static func citationTypeNames(in mediaFolder: URL) -> [String: String] {
-        (try? mediaJSON(citationTypeNamesFile, in: mediaFolder)) ?? [:]
+    public var citationTypeNames: [String: String] {
+        (try? json(Self.citationTypeNamesFile)) ?? [:]
     }
 
     /// Writes the names, an empty file when none is changed, so a copy takes
     /// "none changed" to the other app too.
-    public static func setCitationTypeNames(_ names: [String: String], in mediaFolder: URL) throws {
-        try writeMediaJSON(citationTypeNamesFile, names, in: mediaFolder)
+    public func setCitationTypeNames(_ names: [String: String]) throws {
+        try writeJSON(Self.citationTypeNamesFile, names)
     }
 }
 

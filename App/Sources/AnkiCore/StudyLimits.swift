@@ -138,15 +138,15 @@ public struct IRStudySettings: Codable, Equatable, Sendable {
     }
 }
 
-extension IRStore {
+extension IRMediaFolder {
     static let studySettingsFile = "_ir2_study.json"
 
     /// The collection's study settings; the defaults where it has none.
-    public static func studySettings(in mediaFolder: URL) -> IRStudySettings {
-        (try? mediaJSON(studySettingsFile, in: mediaFolder)) ?? IRStudySettings()
+    public var studySettings: IRStudySettings {
+        (try? json(Self.studySettingsFile)) ?? IRStudySettings()
     }
 
-    public static func setStudySettings(_ settings: IRStudySettings, in mediaFolder: URL) throws {
-        try writeMediaJSON(studySettingsFile, settings, in: mediaFolder)
+    public func setStudySettings(_ settings: IRStudySettings) throws {
+        try writeJSON(Self.studySettingsFile, settings)
     }
 }

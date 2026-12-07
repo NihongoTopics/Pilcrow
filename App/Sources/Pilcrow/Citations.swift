@@ -55,12 +55,12 @@ struct CitationTypeName: Hashable, Identifiable {
     @MainActor
     static var saved: [CitationTypeName] {
         get {
-            let changed = IRStore.citationTypeNames(in: CollectionModel.mediaFolder)
+            let changed = CollectionModel.media.citationTypeNames
             return defaults.map { CitationTypeName(entryType: $0.entryType, type: changed[$0.entryType] ?? $0.type) }
         }
         set {
             let changed = zip(defaults, newValue).filter { $0.type != $1.type }.map { ($1.entryType, $1.type) }
-            try? IRStore.setCitationTypeNames(Dictionary(uniqueKeysWithValues: changed), in: CollectionModel.mediaFolder)
+            try? CollectionModel.media.setCitationTypeNames(Dictionary(uniqueKeysWithValues: changed))
         }
     }
 

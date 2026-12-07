@@ -23,7 +23,7 @@ let media = folder.appending(path: "collection.media")
 try FileManager.default.createDirectory(at: media, withIntermediateDirectories: true)
 let backend = try Backend(preferredLanguages: ["en"])
 try backend.openCollection(at: folder.appending(path: "collection.anki2"))
-let store = IRStore(backend: backend, mediaFolder: media)
+let store = IRStore(backend: backend, media: IRMediaFolder(media))
 let session = ReviewSession(backend: backend)
 /// The deck the checks study, as the study window names the deck it reads.
 var studiedDeck: Int64 = 1
@@ -45,7 +45,7 @@ let p1 = "<p>Reading is fun.</p>", p2 = "<p>Second part. Third part.</p>"
 let body = "<h1>Title</h1><div data-ir=\"p1\">\(p1)</div><div data-ir=\"p2\">\(p2)</div>"
 let docID = try store.importDocument(
     html: body, paragraphs: [("p1", p1), ("p2", p2)], source: "https://example.com/a", deckID: 1)
-check(try String(contentsOf: store.documentURL(docID, original: true), encoding: .utf8).hasSuffix(body), "original written")
+check(try String(contentsOf: store.media.documentURL(docID, original: true), encoding: .utf8).hasSuffix(body), "original written")
 check(try store.document(docID).hasPrefix("<!-- ir:source https://example.com/a -->\n"), "document has the source")
 check(try texts(docID) == ["p1": p1, "p2": p2], "one note per paragraph")
 
@@ -422,7 +422,7 @@ do {
         "decks named in another case are Pilcrow's, not added again")
     // Mature from 61 days in the statistics (Anki's is 21): Card Counts has a review card of 60 days as young and one
     // of 61 as mature.
-    let otherStore = IRStore(backend: other, mediaFolder: folder.appending(path: "case/collection.media"))
+    let otherStore = IRStore(backend: other, media: IRMediaFolder(folder.appending(path: "case/collection.media")))
     let twoCards = try otherStore.importDocument(
         html: "<div data-ir=\"p1\"><p>a</p></div><div data-ir=\"p2\"><p>b</p></div>",
         paragraphs: [("p1", "<p>a</p>"), ("p2", "<p>b</p>")], source: "", deckID: lowerID)
@@ -540,7 +540,7 @@ try Data("%PDF-1.4\n%%EOF\n".utf8).write(to: pdfFile)
 check(!store.has(.pdf, doomed), "a document has no PDF to begin with")
 try store.set(.pdf, doomed, from: pdfFile)
 try store.set(.pdf, doomed, from: pdfFile)
-check(try store.has(.pdf, doomed) && Data(contentsOf: store.url(of: .pdf, doomed)) == Data(contentsOf: pdfFile)
+check(try store.has(.pdf, doomed) && Data(contentsOf: store.media.url(of: .pdf, doomed)) == Data(contentsOf: pdfFile)
     && FileManager.default.fileExists(atPath: pdfFile.path)
     && store.documents().first { $0.id == doomed }?.attachments == [.pdf],
     "Add PDF… copies the file beside the document's files, also in place of the PDF it had")
@@ -548,12 +548,12 @@ check(try store.has(.pdf, doomed) && Data(contentsOf: store.url(of: .pdf, doomed
 let citationFile = folder.appending(path: "chosen.bib")
 try Data("@book{nespor2007prosodic,\n  title={Prosodic Phonology}\n}\n".utf8).write(to: citationFile)
 try store.set(.citation, doomed, from: citationFile)
-check(try store.url(of: .citation, doomed).lastPathComponent == "_ir2_\(doomed).bib"
-    && Data(contentsOf: store.url(of: .citation, doomed)) == Data(contentsOf: citationFile)
+check(try store.media.url(of: .citation, doomed).lastPathComponent == "_ir2_\(doomed).bib"
+    && Data(contentsOf: store.media.url(of: .citation, doomed)) == Data(contentsOf: citationFile)
     && store.documents().first { $0.id == doomed }?.attachments == [.pdf, .citation],
     "Add Citation File… copies the BibTeX file beside the document's files, as it is")
-let doomedFiles = [store.documentURL(doomed), store.documentURL(doomed, original: true),
-    media.appending(path: "_ir2_\(doomed)_0001.png"), store.url(of: .pdf, doomed), store.url(of: .citation, doomed)]
+let doomedFiles = [store.media.documentURL(doomed), store.media.documentURL(doomed, original: true),
+    media.appending(path: "_ir2_\(doomed)_0001.png"), store.media.url(of: .pdf, doomed), store.media.url(of: .citation, doomed)]
 var keptDossier = IRDossier(name: "Kept")
 keptDossier.documents = [docID, doomed]
 try store.save([keptDossier])
@@ -1109,7 +1109,7 @@ func with<T>(_ place: DeckCopy.Place, _ body: (Backend, IRStore) throws -> T) th
     let backend = try Backend(preferredLanguages: ["en"])
     try backend.openCollection(at: place.collection)
     defer { try? backend.closeCollection(.init()) }
-    return try body(backend, IRStore(backend: backend, mediaFolder: place.media))
+    return try body(backend, IRStore(backend: backend, media: IRMediaFolder(place.media)))
 }
 func cardsOf(_ docID: String, _ backend: Backend) throws -> [Anki_Cards_Card] {
     try backend.searchCards(.with { $0.search = "\"DocId:\(docID)\"" }).ids.map { id in try backend.getCard(.with { $0.cid = id }) }
@@ -1218,16 +1218,16 @@ let (gone, finished, trashedInAnki) = try with(pilcrowPlace) { backend, store in
     try store.set(.citation, documents.1, from: citationFile)
     return documents
 }
-try IRStore.setCitationTypeNames(["article": "Journal Article"], in: pilcrowPlace.media)
+try IRMediaFolder(pilcrowPlace.media).setCitationTypeNames(["article": "Journal Article"])
 var studySettings = IRStudySettings()
 (studySettings.healthExponent, studySettings.postponesWithLeeches) = (8, true)
-try IRStore.setStudySettings(studySettings, in: pilcrowPlace.media)
-check(IRStore.studySettings(in: ankiPlace.media) == IRStudySettings()
-    && IRStore.studySettings(in: pilcrowPlace.media).autoPostpone == IRAutoPostpone(healthBelow: nil, leeches: 1),
+try IRMediaFolder(pilcrowPlace.media).setStudySettings(studySettings)
+check(IRMediaFolder(ankiPlace.media).studySettings == IRStudySettings()
+    && IRMediaFolder(pilcrowPlace.media).studySettings.autoPostpone == IRAutoPostpone(healthBelow: nil, leeches: 1),
     "study settings: the defaults where the collection has none, and those written")
 _ = try DeckCopy.run(from: pilcrowPlace, to: ankiPlace, backups: backups)
-check(IRStore.citationTypeNames(in: ankiPlace.media) == ["article": "Journal Article"]
-    && IRStore.studySettings(in: ankiPlace.media) == studySettings,
+check(IRMediaFolder(ankiPlace.media).citationTypeNames == ["article": "Journal Article"]
+    && IRMediaFolder(ankiPlace.media).studySettings == studySettings,
     "to Anki: the names Settings ▸ Citations gives entry types and the study settings, the collection's")
 check([gone, finished, trashedInAnki].allSatisfy { exists("_ir2_\($0).orig.html", in: ankiPlace.media) }
     && exists("_ir2_\(finished).pdf", in: ankiPlace.media) && exists("_ir2_\(finished).bib", in: ankiPlace.media),

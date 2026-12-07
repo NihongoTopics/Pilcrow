@@ -17,7 +17,7 @@ public struct IRDocument: Sendable, Identifiable, Hashable {
     /// What Get Info or import set: its title, authors, date, subject, classification, type and comments; nil if
     /// neither ever did.
     public let info: IRDocumentInfo?
-    /// The files Get Info added to it: a PDF, a citation (IRStore.url(of:_:)).
+    /// The files Get Info added to it: a PDF, a citation (IRMediaFolder.url(of:_:)).
     public let attachments: Set<IRAttachment>
     /// The address of the page it was imported from, which Get Info's Source changes; none for a file.
     public let source: URL?
@@ -497,13 +497,13 @@ extension IRStore {
         let stamp = try backend.query("select mod from col").first?.first as? NSNumber
         return IRRevision(
             collection: stamp?.int64Value ?? 0,
-            media: try FileManager.default.attributesOfItem(atPath: mediaFolder.path)[.modificationDate] as? Date,
+            media: try FileManager.default.attributesOfItem(atPath: media.url.path)[.modificationDate] as? Date,
             day: try backend.schedTimingToday().daysElapsed)
     }
 
     /// The documents in the media folder, with cards or not, oldest import first.
     public func documents() throws -> [IRDocument] {
-        let names = try FileManager.default.contentsOfDirectory(atPath: mediaFolder.path)
+        let names = try FileManager.default.contentsOfDirectory(atPath: media.url.path)
         let ids = names.compactMap { $0.wholeMatch(of: /_ir2_([0-9a-z]+)\.orig\.html/).map { String($0.1) } }
         let info = try documentInfo()
         // Import names a document by the time in milliseconds, in hexadecimal.
@@ -525,7 +525,7 @@ extension IRStore {
 
     /// The document's source, from the comment at its start, without reading the whole document.
     private func listedSource(_ id: String) -> URL? {
-        guard let file = try? FileHandle(forReadingFrom: documentURL(id)) else { return nil }
+        guard let file = try? FileHandle(forReadingFrom: media.documentURL(id)) else { return nil }
         defer { try? file.close() }
         let start = String(decoding: (try? file.read(upToCount: 4096)) ?? Data(), as: UTF8.self)
         return Self.source(in: start).flatMap(URL.init(string:))
@@ -534,7 +534,7 @@ extension IRStore {
     /// What the browser lists of the document's original; if it has none, of the document as it is now.
     private func original(_ id: String) -> IROriginal {
         if let known = originals.withLock({ $0[id] }) { return known }
-        guard let html = try? String(contentsOf: documentURL(id, original: true), encoding: .utf8) else {
+        guard let html = try? String(contentsOf: media.documentURL(id, original: true), encoding: .utf8) else {
             return read(original: (try? document(id)) ?? "")
         }
         let original = read(original: html)
@@ -678,7 +678,7 @@ extension IRStore {
     /// the web; without one, they are files in the media folder, as
     /// MediaSchemeHandler serves them.
     private func images(in html: String) -> [URL] {
-        let folder = mediaFolder.standardizedFileURL
+        let folder = media.url.standardizedFileURL
         let base = html.firstMatch(of: /<base\b[^>]*\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/.ignoresCase())
             .flatMap { $0.1 ?? $0.2 ?? $0.3 }.flatMap { URL(address: Self.plainText(String($0))) }
         var images: [URL] = []

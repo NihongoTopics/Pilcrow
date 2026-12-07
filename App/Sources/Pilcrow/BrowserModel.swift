@@ -1305,7 +1305,7 @@ final class BrowserModel {
     func exportCitations(_ documents: [IRDocument]) {
         guard let store else { return }
         let texts = documents.filter { $0.attachments.contains(.citation) }
-            .compactMap { try? IRCitation.text(of: store.url(of: .citation, $0.id)).trimmingCharacters(in: .whitespacesAndNewlines) }
+            .compactMap { try? IRCitation.text(of: store.media.url(of: .citation, $0.id)).trimmingCharacters(in: .whitespacesAndNewlines) }
         guard !texts.isEmpty else { return }
         citationsToExport = CitationsDocument(text: texts.joined(separator: "\n\n") + "\n")
     }

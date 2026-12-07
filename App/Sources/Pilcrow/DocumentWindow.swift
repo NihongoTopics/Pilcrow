@@ -34,6 +34,11 @@ struct DocumentWindow: View {
             case .pdf: "PDF"
             }
         }
+
+        /// The document's file this copy is, in the media folder.
+        func file(of docID: String, in media: IRMediaFolder) -> URL {
+            self == .pdf ? media.url(of: .pdf, docID) : media.documentURL(docID, original: self == .original)
+        }
     }
 
     static let windowID = "document"
@@ -86,11 +91,7 @@ extension DocumentWindow.Content {
     /// A copy of one of the collection's documents.
     @MainActor
     init(_ docID: String, _ copy: DocumentWindow.Copy, title: String) {
-        let folder = CollectionModel.mediaFolder
-        self.init(
-            title: title, copy: copy,
-            file: copy == .pdf
-                ? IRStore.url(of: .pdf, docID, in: folder) : IRStore.documentURL(docID, original: copy == .original, in: folder))
+        self.init(title: title, copy: copy, file: copy.file(of: docID, in: CollectionModel.media))
     }
 }
 

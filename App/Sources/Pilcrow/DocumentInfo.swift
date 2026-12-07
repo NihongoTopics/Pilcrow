@@ -37,7 +37,7 @@ struct DocumentInfoDraft: Identifiable {
         @MainActor
         func file(_ attachment: IRAttachment, of docID: String) -> URL? {
             switch self {
-            case .kept: IRStore.url(of: attachment, docID, in: CollectionModel.mediaFolder)
+            case .kept: CollectionModel.media.url(of: attachment, docID)
             case .chosen(let file): file
             case .absent: nil
             }
@@ -128,7 +128,7 @@ struct DocumentInfoDraft: Identifiable {
         let hasCitation = document.attachments.contains(.citation)
         let (source, info, citationKey) = await inBackground {
             (store.source(document.id), store.info(of: document),
-             hasCitation ? (try? IRCitation(contentsOf: store.url(of: .citation, document.id)))?.key : nil)
+             hasCitation ? (try? IRCitation(contentsOf: store.media.url(of: .citation, document.id)))?.key : nil)
         }
         return DocumentInfoDraft(
             id: document.id, importedTitle: document.importedTitle, title: document.title,

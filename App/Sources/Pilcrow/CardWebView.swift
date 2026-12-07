@@ -51,7 +51,7 @@ final class CardPage {
 
     init() {
         var configuration = WebPage.Configuration()
-        configuration.urlSchemeHandlers[MediaSchemeHandler.urlScheme] = MediaSchemeHandler(folder: CollectionModel.mediaFolder)
+        configuration.urlSchemeHandlers[MediaSchemeHandler.urlScheme] = MediaSchemeHandler(folder: CollectionModel.media.url)
         configuration.userContentController.add(messages, name: "ir")
         let decider = Navigation()
         webPage = WebPage(configuration: configuration, navigationDecider: decider)
@@ -78,7 +78,7 @@ final class CardPage {
     private func flush() {
         guard loaded, let display = pending else { return }
         pending = nil
-        let folder = CollectionModel.mediaFolder
+        let folder = CollectionModel.media.url
         Task {
             // The images' sizes go with the document, so the page is laid out once (irImageSizes).
             let sizes = await inBackground { ImageSizes.shared.sizes(in: display.html ?? "", folder: folder) }
@@ -114,7 +114,7 @@ final class CardPage {
     private func open(_ url: URL) {
         switch url.scheme?.lowercased() {
         case MediaSchemeHandler.scheme:
-            if let file = MediaSchemeHandler.file(for: url, in: CollectionModel.mediaFolder) { openURL?(file) }
+            if let file = MediaSchemeHandler.file(for: url, in: CollectionModel.media.url) { openURL?(file) }
         case "http", "https", "mailto":
             openURL?(url)
         default:

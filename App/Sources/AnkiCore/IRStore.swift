@@ -166,7 +166,7 @@ public final class IRStore: Sendable {
     public static let clozeType = IRCard.Kind.cloze.rawValue
 
     let backend: Backend
-    let mediaFolder: URL
+    public let media: IRMediaFolder
     /// Field name → index, per note type.
     private let fieldIndexes = Mutex<[Int64: [String: Int]]>([:])
     /// The kind of IR2 card each note type is, if any.
@@ -174,31 +174,22 @@ public final class IRStore: Sendable {
     /// What the browser lists of each original read so far, by its document's ID.
     let originals = Mutex<[String: IROriginal]>([:])
 
-    public init(backend: Backend, mediaFolder: URL) {
+    public init(backend: Backend, media: IRMediaFolder) {
         self.backend = backend
-        self.mediaFolder = mediaFolder
+        self.media = media
     }
 
     // MARK: - Documents
 
-    public func documentURL(_ docID: String, original: Bool = false) -> URL {
-        Self.documentURL(docID, original: original, in: mediaFolder)
-    }
-
-    /// A document's file in a media folder: `_ir2_<id>.html`, or the original's, `_ir2_<id>.orig.html`.
-    public static func documentURL(_ docID: String, original: Bool = false, in mediaFolder: URL) -> URL {
-        mediaFolder.appending(path: "_ir2_\(docID)\(original ? ".orig" : "").html")
-    }
-
     public func document(_ docID: String) throws -> String {
-        try String(contentsOf: documentURL(docID), encoding: .utf8)
+        try String(contentsOf: media.documentURL(docID), encoding: .utf8)
     }
 
     /// Written to a temporary file and moved into place, so the media folder's
     /// time changes and Anki's media sync notices the change (the add-on's
     /// core.write_doc does the same).
     private func write(_ html: String, _ docID: String, original: Bool = false) throws {
-        try html.write(to: documentURL(docID, original: original), atomically: true, encoding: .utf8)
+        try html.write(to: media.documentURL(docID, original: original), atomically: true, encoding: .utf8)
     }
 
     /// `html` with each picture written into it (a pasted screenshot or image
@@ -221,7 +212,7 @@ public final class IRStore: Sendable {
             else { continue }
             let digest = SHA256.hash(data: file).prefix(8).map { String(format: "%02x", $0) }.joined()
             let name = "_ir2_\(docID)_\(digest).\(ext)"
-            let url = mediaFolder.appending(path: name)
+            let url = media.url.appending(path: name)
             if !FileManager.default.fileExists(atPath: url.path) { try file.write(to: url, options: .atomic) }
             result = result.replacing(address, with: name)
         }
@@ -271,26 +262,15 @@ public final class IRStore: Sendable {
 
     // MARK: - Attachments
 
-    /// A file of the document's (IRAttachment) beside its other files, `_ir2_<id>.pdf` or
-    /// `_ir2_<id>.bib`, so it goes where they go (Copy PBIR Decks, Anki's media sync), and
-    /// Anki's Check Media leaves it, as it leaves every file whose name starts with an underscore.
-    public func url(of attachment: IRAttachment, _ docID: String) -> URL {
-        Self.url(of: attachment, docID, in: mediaFolder)
-    }
-
-    public static func url(of attachment: IRAttachment, _ docID: String, in mediaFolder: URL) -> URL {
-        mediaFolder.appending(path: "_ir2_\(docID).\(attachment.rawValue)")
-    }
-
     public func has(_ attachment: IRAttachment, _ docID: String) -> Bool {
-        FileManager.default.fileExists(atPath: url(of: attachment, docID).path)
+        FileManager.default.fileExists(atPath: media.url(of: attachment, docID).path)
     }
 
     /// Adds a copy of a file to the document, in place of the one it had, if
     /// any. Written to a temporary file and moved into place, as the document
     /// is (write), so Anki's media sync notices the change.
     public func set(_ attachment: IRAttachment, _ docID: String, from file: URL) throws {
-        try Data(contentsOf: file).write(to: url(of: attachment, docID), options: .atomic)
+        try Data(contentsOf: file).write(to: media.url(of: attachment, docID), options: .atomic)
     }
 
     /// Removes the document's file into Anki's media trash, as Delete from
@@ -298,35 +278,7 @@ public final class IRStore: Sendable {
     /// sync removes it there too.
     public func remove(_ attachment: IRAttachment, _ docID: String) throws {
         guard has(attachment, docID) else { return }
-        try backend.trashMediaFiles(.with { $0.fnames = [url(of: attachment, docID).lastPathComponent] })
-    }
-
-    // MARK: - Dossiers, info and citation names
-
-    /// A JSON file of Pilcrow's beside the documents (the dossiers, Get
-    /// Info's info, the names of citations' entry types), named as theirs
-    /// are, so it goes where they go; nil if there is none yet.
-    func mediaJSON<Value: Decodable>(_ name: String) throws -> Value? {
-        try Self.mediaJSON(name, in: mediaFolder)
-    }
-
-    static func mediaJSON<Value: Decodable>(_ name: String, in mediaFolder: URL) throws -> Value? {
-        let url = mediaFolder.appending(path: name)
-        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
-        return try JSONDecoder().decode(Value.self, from: Data(contentsOf: url))
-    }
-
-    /// Written with its keys in order, so the same content is the same file
-    /// and a copy or media sync has nothing to send; and to a temporary file
-    /// moved into place, as the documents are (write).
-    func writeMediaJSON(_ name: String, _ value: some Encodable) throws {
-        try Self.writeMediaJSON(name, value, in: mediaFolder)
-    }
-
-    static func writeMediaJSON(_ name: String, _ value: some Encodable, in mediaFolder: URL) throws {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = .sortedKeys
-        try encoder.encode(value).write(to: mediaFolder.appending(path: name), options: .atomic)
+        try backend.trashMediaFiles(.with { $0.fnames = [media.url(of: attachment, docID).lastPathComponent] })
     }
 
     private static func withSource(_ body: String, _ url: String) -> String {
@@ -351,7 +303,7 @@ public final class IRStore: Sendable {
         var body = body, paragraphs = paragraphs
         for (index, image) in images.enumerated() {
             let name = "_ir2_\(docID)_\(String(format: "%04d", index + 1)).\(image.ext)"
-            try image.data.write(to: mediaFolder.appending(path: name), options: .atomic)
+            try image.data.write(to: media.url.appending(path: name), options: .atomic)
             body = body.replacing(image.placeholder, with: name)
             paragraphs = paragraphs.map { ($0.id, $0.html.replacing(image.placeholder, with: name)) }
         }
@@ -749,9 +701,10 @@ public final class IRStore: Sendable {
     public func deleteDocument(_ docID: String) throws -> Int {
         let deleted = try removeNotes(try backend.noteIDs(matching: Self.search(forCardsOf: docID)))
         // Anki stops at the first file that isn't there, so only those that are.
-        let images = (try? FileManager.default.contentsOfDirectory(atPath: mediaFolder.path))?
+        let images = (try? FileManager.default.contentsOfDirectory(atPath: media.url.path))?
             .filter { $0.hasPrefix("_ir2_\(docID)_") }.sorted() ?? []
-        let urls = [documentURL(docID), documentURL(docID, original: true)] + IRAttachment.allCases.map { url(of: $0, docID) }
+        let urls = [media.documentURL(docID), media.documentURL(docID, original: true)]
+            + IRAttachment.allCases.map { media.url(of: $0, docID) }
         let files = urls
             .filter { FileManager.default.fileExists(atPath: $0.path) }.map(\.lastPathComponent) + images
         if !files.isEmpty { try backend.trashMediaFiles(.with { $0.fnames = files }) }

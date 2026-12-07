@@ -10,7 +10,7 @@ enum DocumentBook {
     static func configuration() -> WebPage.Configuration {
         var configuration = WebPage.Configuration()
         configuration.defaultNavigationPreferences.allowsContentJavaScript = false
-        configuration.urlSchemeHandlers[MediaSchemeHandler.urlScheme] = MediaSchemeHandler(folder: CollectionModel.mediaFolder)
+        configuration.urlSchemeHandlers[MediaSchemeHandler.urlScheme] = MediaSchemeHandler(folder: CollectionModel.media.url)
         return configuration
     }
 

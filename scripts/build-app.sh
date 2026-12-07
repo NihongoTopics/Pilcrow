@@ -17,6 +17,8 @@ set -euo pipefail
 
 ir=${0:A:h:h}
 config=${1:-release}
+# The release's version, which names its download and its tag (v<release>).
+release=0.2
 installed=$HOME/Applications/Pilcrow.app
 
 # Replacing the app while it runs leaves the help system registering the new
@@ -53,7 +55,6 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
   <key>CFBundleIdentifier</key><string>local.ankimac.ir</string>
   <key>CFBundleName</key><string>Pilcrow</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.1</string>
   <key>CFBundleVersion</key><string>1</string>
   <key>LSMinimumSystemVersion</key><string>26.0</string>
   <key>NSHighResolutionCapable</key><true/>
@@ -111,12 +112,12 @@ ditto --noextattr --norsrc "$ir/Help/Pilcrow.help" "$help"
 # help system keeps its own copy of the book under the app's identifier and
 # the app's version (HPDAppVersion in ~/Library/Caches/com.apple.helpd), and
 # reads the book again only when that version changes, so Pilcrow's version
-# ends with the same number: 0.1.<number>.
+# ends with the same number: <release>.<number>.
 content=$(cd "$ir/Help/Pilcrow.help" && find . -type f ! -name .DS_Store | LC_ALL=C sort | xargs shasum | shasum | cut -c1-7)
 help_number=$((16#$content))
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString 1.0.$help_number" -c "Set :CFBundleVersion 1.0.$help_number" \
   "$help/Contents/Info.plist"
-/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString 0.1.$help_number" "$app/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Add :CFBundleShortVersionString string $release.$help_number" "$app/Contents/Info.plist"
 hiutil -I corespotlight -Caf "$help/Contents/Resources/en.lproj/Pilcrow.cshelpindex" "$help/Contents/Resources/en.lproj"
 
 codesign --force --sign - "$app"
@@ -134,8 +135,7 @@ ln -s "$installed" "$ir/build/Pilcrow.app"
 echo "installed $installed, linked from $ir/build/Pilcrow.app"
 
 if [[ $config == release ]]; then
-  version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$installed/Contents/Info.plist")
-  zip="$ir/build/Pilcrow-${version%.*}-arm64.zip"
+  zip="$ir/build/Pilcrow-$release-arm64.zip"
   rm -f "$zip"
   ditto -c -k --norsrc --keepParent "$installed" "$zip"
   echo "zipped $zip"

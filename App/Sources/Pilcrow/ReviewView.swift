@@ -73,19 +73,6 @@ private struct AnswerControls: View {
     @State private var showsRatings = false
     @Namespace private var glass
 
-    private struct Answer: Identifiable {
-        let title: String
-        let key: Character
-        let action: () async -> Void
-        var id: String { title }
-    }
-
-    private var answers: [Answer] {
-        Rating.allCases.map { rating in
-            Answer(title: rating.title, key: Character(String(rating.rawValue))) { await review.answer(rating) }
-        } + [Answer(title: "Discard", key: "5") { await review.discard() }]
-    }
-
     /// The answers' keys, while nothing editable has the caret
     /// and Get Info, where keys type into its fields, isn't up.
     /// They are the buttons' own, so SwiftUI finds them in the window, before
@@ -93,22 +80,22 @@ private struct AnswerControls: View {
     /// up a change only when AppKit updates the menu, which it doesn't do
     /// for every key.
     private func key(_ answer: Answer) -> KeyboardShortcut? {
-        review.phase == .answer && !review.editing && review.infoDraft == nil ? KeyboardShortcut(KeyEquivalent(answer.key), modifiers: []) : nil
+        review.phase == .answer && !review.editing && review.infoDraft == nil ? KeyboardShortcut(answer.key, modifiers: []) : nil
     }
 
     var body: some View {
         GlassEffectContainer {
             if showsRatings {
                 EqualWidthHStack(spacing: 8) {
-                    ForEach(answers) { answer in
+                    ForEach(Answer.allCases) { answer in
                         Button {
-                            Task { await answer.action() }
+                            Task { await review.give(answer) }
                         } label: {
                             // The button is as wide as EqualWidthHStack gives it.
                             Text(answer.title).frame(maxWidth: .infinity)
                         }
                         .keyboardShortcut(key(answer))
-                        .help("Key \(String(answer.key))")
+                        .help("Key \(answer.rawValue)")
                         .glassEffectID(answer.id, in: glass)
                         .glassEffectTransition(.materialize)
                     }
@@ -159,13 +146,32 @@ private struct EqualWidthHStack: Layout {
     }
 }
 
-extension Rating {
+/// The study window's answers, in their order: the four ratings, then
+/// Discard, as a fifth. Each is keyed by its number, in the window and in the
+/// Study menu alike.
+enum Answer: Int, CaseIterable, Identifiable {
+    case notYet = 1, hard, good, easy, discard
+
+    var id: Int { rawValue }
+
     var title: String {
         switch self {
-        case .again: "Not Yet"
+        case .notYet: "Not Yet"
         case .hard: "Hard"
         case .good: "Good"
         case .easy: "Easy"
+        case .discard: "Discard"
         }
+    }
+
+    var key: KeyEquivalent { KeyEquivalent(Character(String(rawValue))) }
+
+    /// Anki's rating; none for Discard.
+    var rating: Rating? { Rating(rawValue: rawValue) }
+}
+
+extension ReviewModel {
+    func give(_ answer: Answer) async {
+        if let rating = answer.rating { await self.answer(rating) } else { await discard() }
     }
 }

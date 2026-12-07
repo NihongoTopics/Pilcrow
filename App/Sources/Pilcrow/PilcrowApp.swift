@@ -360,16 +360,11 @@ private struct MenuCommands: Commands {
             Button("Flip") { Task { await review?.showAnswer() } }
                 .keyboardShortcut(review != nil ? KeyboardShortcut(.return, modifiers: .command) : nil)
                 .disabled(review?.phase != .question)
-            ForEach(Rating.allCases, id: \.self) { rating in
-                Button(rating.title) { Task { await review?.answer(rating) } }
-                    .keyboardShortcut(
-                        singleKeys ? KeyboardShortcut(KeyEquivalent(Character(String(rating.rawValue))), modifiers: []) : nil)
+            ForEach(Answer.allCases) { answer in
+                Button(answer.title) { Task { await review?.give(answer) } }
+                    .keyboardShortcut(singleKeys ? KeyboardShortcut(answer.key, modifiers: []) : nil)
                     .disabled(review?.phase != .answer)
             }
-            // After the ratings, as the study window's fifth answer.
-            Button("Discard") { Task { await review?.discard() } }
-                .keyboardShortcut(singleKeys ? KeyboardShortcut("5", modifiers: []) : nil)
-                .disabled(review?.phase != .answer)
             Divider()
             // Available when none of its items apply, as Open Document is.
             Menu("Create") { createItems(review) }

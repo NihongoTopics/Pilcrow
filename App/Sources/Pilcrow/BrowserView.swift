@@ -143,15 +143,6 @@ struct BrowserView: View {
             // (Toolbars: the leading edge's items are always available); with
             // Finder's 118 points the button went into the overflow menu.
             .navigationSplitViewColumnWidth(ideal: 200)
-            // New Dossier over the sidebar it adds a row to, as Notes' New Folder is beside its
-            // sidebar button; in the window's toolbar, customized with it (BrowserToolbar).
-            .toolbar(id: Self.toolbarID) {
-                ToolbarItem(id: "newDossier", placement: .primaryAction) {
-                    Button("New Dossier", systemImage: "folder.badge.plus") { browser.newDossier() }
-                        .help("New Dossier")
-                        .disabled(!browser.showsDossiers)
-                }
-            }
         } detail: {
             DocumentPane(browser: browser, focus: $focus, study: study, toolbar: BrowserToolbar(model: model, browser: browser))
             // No bar behind the toolbar: a page's header picture goes up under it, as an
@@ -494,8 +485,9 @@ private struct Preview: ViewModifier {
 /// (Toolbars, macOS), with the symbol Finder's toolbar items have for
 /// the same kind of command (New Folder, Delete). Each item is over the
 /// column it is for, as in Mail and Notes, whose toolbars part at the
-/// columns' dividers: New Dossier over the sidebar (BrowserView), Preview
-/// over the preview (Preview), the rest over the middle column.
+/// columns' dividers: Preview over the preview (Preview), the rest over the
+/// middle column. The sidebar's part has only the sidebar button: New Dossier
+/// is the + in the Dossiers heading, beside the rows it adds to.
 /// There, what makes documents comes first, as Mail's New Message does; at
 /// the column's trailing end, after a flexible space, More. How the list is
 /// shown is chosen in the View menu alone (as Paragraphs … as Websites), as

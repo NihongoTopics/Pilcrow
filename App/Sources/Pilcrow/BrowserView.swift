@@ -1002,8 +1002,9 @@ private struct DocumentPane: View {
         .onChange(of: browser.paragraphSort) { browser.paragraphSortChanged() }
         .onChange(of: browser.pageSort) { browser.pageSortChanged() }
         .onChange(of: browser.path) { keepFocus() }
-        // So does a table made anew for another list or a new sort.
+        // So does a table made anew for another list, a new sort or another view.
         .onChange(of: browser.paragraphTableID) { keepFocus() }
+        .onChange(of: browser.listView) { keepFocus() }
         .onChange(of: browser.pageTableID) { keepFocus() }
     }
 

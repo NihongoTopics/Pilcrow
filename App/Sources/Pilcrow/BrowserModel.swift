@@ -451,7 +451,7 @@ final class BrowserModel {
     var listPage: PreviewPage? {
         let pages = previewPages
         return pages.first { $0.row == infoName && $0.document.id == listDocumentID }
-            ?? pages.first { $0.row == infoName }
+            ?? infoName.flatMap { name in pages.first { $0.row == name } }
             ?? pages.first { $0.document.id == listDocumentID }
             ?? pages.first
     }

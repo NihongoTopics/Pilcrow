@@ -1108,7 +1108,9 @@ private struct DocumentPane: View {
                     sortOrder: $browser.paragraphSort, columns: $paragraphColumns)
                 .id(browser.paragraphTableID)
             } else if let field = browser.listView.field {
-                infoTable(field)
+                // A table of its own for each view, as as Documents and as Paragraphs have, so a switch
+                // between two of them makes a new one too, which the row chosen is revealed in.
+                infoTable(field).id(field)
             } else {
                 titleTable
             }

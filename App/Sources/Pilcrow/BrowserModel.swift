@@ -138,7 +138,7 @@ final class BrowserModel {
     /// How the list shown is shown. Changing it leaves the document the right pane shows, as Xcode's
     /// navigators leave its editor, and chooses it in the new view: its row as Documents, its first
     /// author (or its subject, and so on) as Authors, nothing as Paragraphs. A document without the
-    /// field leaves the first value chosen, and the right pane shows that value's document. Several
+    /// field has no row to choose, and stays shown with none chosen. Several
     /// documents selected are rows of the view left, so they are one again: the one shown last. The
     /// row chosen is brought into sight (rowToReveal), as Finder shows the selected file in its new view.
     var listView: ListView {
@@ -175,10 +175,11 @@ final class BrowserModel {
     }
     /// The author, subject, classification, website or type chosen in the view that lists them: the
     /// first, until another is chosen, as the list's first document is in as Documents. The right pane
-    /// shows its documents (listDocuments), as Music shows the chosen artist's songs.
+    /// shows its first document (listPage), as choosing a title shows its document.
     private var infoName: String?
+    /// The row of the page shown; none for a document without the field, which no row is for.
     var infoSelection: InfoRow.ID? {
-        get { infoRows.first { $0.name == infoName }?.name ?? infoRows.first?.name }
+        get { listPage?.row }
         set {
             guard let newValue else { return }
             infoName = newValue
@@ -404,20 +405,67 @@ final class BrowserModel {
     /// The selected paragraph card's own card and the cards made from it.
     var cards: [IRBrowserCard] { paragraph.map { [$0.card] + $0.cards } ?? [] }
     var card: IRBrowserCard? { cards.first { $0.id == cardID } }
-    /// The documents the right pane shows with no paragraph card selected, in their rows' order: the
-    /// list's, those of its author or the like chosen (infoSelection), or Tiers', Tier 1's first.
+    /// The list's documents in their rows' order as Documents, or Tiers', Tier 1's first.
     var listDocuments: [IRDocument] {
-        if listed == .tiers { return tierRows.flatMap(\.self).map(\.document) }
-        guard let field = listView.field else { return titleRows.map(\.document) }
-        guard let name = infoSelection else { return [] }
-        return titleRows.map(\.document).filter { $0.values(of: field).contains(name) }
+        listed == .tiers ? tierRows.flatMap(\.self).map(\.document) : titleRows.map(\.document)
+    }
+    /// A page of the right pane with no paragraph card selected: a document, under the author or the
+    /// like (`row`) it is shown for as Authors … as Types.
+    struct PreviewPage: Identifiable {
+        let row: String?
+        let document: IRDocument
+        var id: String { row.map { "\($0)\n\(document.id)" } ?? document.id }
+    }
+    /// The right pane's pages: every document of the list or Tiers, in the order of the rows of the
+    /// view shown. As Documents and in Tiers, a page for each row. As Authors … as Types, each row's
+    /// documents one after another, in their order as Documents, so a document with two authors has a
+    /// page under each. As Paragraphs, the documents in the order of their first paragraph card. The
+    /// documents no row is for come last, in their order as Documents.
+    var previewPages: [PreviewPage] {
+        let documents = listDocuments
+        guard listed != .tiers else { return documents.map { PreviewPage(row: nil, document: $0) } }
+        switch listView {
+        case .documents:
+            return documents.map { PreviewPage(row: nil, document: $0) }
+        case .paragraphs:
+            let ids = Self.documentIDs(of: paragraphRows)
+            let byID = Dictionary(documents.map { ($0.id, $0) }) { first, _ in first }
+            let withParagraphs = Set(ids)
+            return (ids.compactMap { byID[$0] } + documents.filter { !withParagraphs.contains($0.id) })
+                .map { PreviewPage(row: nil, document: $0) }
+        default:
+            guard let field = listView.field else { return [] }
+            let byRow = Dictionary(grouping: documents.flatMap { document in
+                document.values(of: field).map { (row: $0, document: document) }
+            }) { $0.row }
+            return infoRows.flatMap { row in
+                (byRow[row.name] ?? []).map { PreviewPage(row: row.name, document: $0.document) }
+            } + documents.filter { $0.values(of: field).isEmpty }.map { PreviewPage(row: nil, document: $0) }
+        }
+    }
+    /// The page the right pane shows, or last showed while a paragraph card is chosen: the shown
+    /// document's under the row chosen; a row just chosen, its first; a row gone, the document's first;
+    /// or the first page.
+    var listPage: PreviewPage? {
+        let pages = previewPages
+        return pages.first { $0.row == infoName && $0.document.id == listDocumentID }
+            ?? pages.first { $0.row == infoName }
+            ?? pages.first { $0.document.id == listDocumentID }
+            ?? pages.first
+    }
+    /// The page shown, by its ID: a page swiped to chooses its row, as choosing the row shows it.
+    var listPageID: PreviewPage.ID? {
+        get { listPage?.id }
+        set {
+            guard let page = previewPages.first(where: { $0.id == newValue }) else { return }
+            infoName = page.row
+            listDocumentID = page.document.id
+        }
     }
     /// Whether View ▸ as Paragraphs … as Websites apply: a list is shown, not Tiers or a document's page.
     var switchesView: Bool { list != nil && pageDocumentID == nil }
     /// The document the right pane shows, or last showed while a paragraph card is chosen.
-    var listDocument: IRDocument? {
-        listDocuments.first { $0.id == listDocumentID } ?? listDocuments.first
-    }
+    var listDocument: IRDocument? { listPage?.document }
     /// The document of what the right pane shows: the paragraph card's, or the document itself;
     /// none while several documents are selected, as the right pane then shows how many.
     var shownDocument: IRDocument? {
@@ -1142,17 +1190,18 @@ final class BrowserModel {
     }
 
     /// If the right pane shows one of the documents, which are leaving the
-    /// list, or several documents are selected, it shows the document after
-    /// them (or before them, if they were the last), alone selected.
+    /// list, or several documents are selected, it shows the page after the
+    /// one shown, or after the selected (before, if they were the last), alone selected.
     private func showNext(after ids: Set<String>) {
-        let rows = listDocuments
+        let pages = previewPages
         let several = selectsSeveral
         severalTitleIDs = []
-        guard let shown = listDocument?.id, ids.contains(shown) || several,
-            let first = rows.firstIndex(where: { ids.contains($0.id) }),
-            let last = rows.lastIndex(where: { ids.contains($0.id) })
+        let leaving = { (page: PreviewPage) in ids.contains(page.document.id) }
+        guard let shown = listPage, leaving(shown) || several,
+            let first = several ? pages.firstIndex(where: leaving) : pages.firstIndex { $0.id == shown.id },
+            let last = several ? pages.lastIndex(where: leaving) : first
         else { return }
-        listDocumentID = (rows[(last + 1)...].first { !ids.contains($0.id) } ?? rows[..<first].last { !ids.contains($0.id) })?.id
+        listPageID = (pages[(last + 1)...].first { !leaving($0) } ?? pages[..<first].last { !leaving($0) })?.id
     }
 
     /// Opens the document's page over the list, from the list's documents or a Tier, or once it is imported.

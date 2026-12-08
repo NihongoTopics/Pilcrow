@@ -1800,7 +1800,7 @@ private struct CardPane: View {
         } else if browser.selectsSeveral {
             // As Mail's viewer shows "2 Mailboxes Selected" for several mailboxes.
             ContentUnavailableView("\(browser.selectedDocuments.count) Documents Selected", systemImage: "text.document")
-        } else if !browser.listDocuments.isEmpty {
+        } else if !browser.previewPages.isEmpty {
             documents
         } else if browser.list != nil || browser.tiers != nil {
             ContentUnavailableView("No Documents", systemImage: "text.document")
@@ -1813,15 +1813,15 @@ private struct CardPane: View {
         }
     }
 
-    /// The list's documents, a page each, in their order in the list, swiped between in
+    /// The list's documents, in the order of the view's rows (previewPages), swiped between in
     /// the web page itself (DocumentPagerView).
     private var documents: some View {
         DocumentPagerView(
-            files: browser.listDocuments.map { document in
-                let file = Self.file(of: document)
-                return .init(id: document.id, title: document.title, url: file, modified: DocumentPageView.modified(file))
+            files: browser.previewPages.map { page in
+                let file = Self.file(of: page.document)
+                return .init(id: page.id, title: page.document.title, url: file, modified: DocumentPageView.modified(file))
             },
-            page: $browser.listDocumentID)
+            page: $browser.listPageID)
     }
 
     private var cardList: some View {

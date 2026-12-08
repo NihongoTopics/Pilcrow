@@ -139,17 +139,19 @@ final class BrowserModel {
     /// navigators leave its editor, and chooses it in the new view: its row as Documents, its first
     /// author (or its subject, and so on) as Authors, nothing as Paragraphs. A document without the
     /// field has no row to choose, and stays shown with none chosen. Several
-    /// documents selected are rows of the view left, so they are one again: the one shown last. The
+    /// documents selected are rows of the view left, so they are one again: the one shown last. So are
+    /// the paragraph cards selected, which go: one leaves its document shown, several the one shown last. The
     /// row chosen is brought into sight (rowToReveal), as Finder shows the selected file in its new view.
     var listView: ListView {
         get { listed.flatMap { listViews[$0.storageKey] } ?? .documents }
         set {
             guard let listed, newValue != listView else { return }
-            let shown = listDocument
+            let shown = shownDocument ?? listDocument
             listViews[listed.storageKey] = newValue
             UserDefaults.standard.set(listViews.mapValues(\.rawValue), forKey: "listViews")
             infoName = newValue.field.flatMap { shown?.values(of: $0).first }
             severalTitleIDs = []
+            listParagraphSelection = []
             listDocumentID = shown?.id
             sortRows()
             switch newValue {

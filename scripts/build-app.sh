@@ -18,7 +18,7 @@ set -euo pipefail
 ir=${0:A:h:h}
 config=${1:-release}
 # The release's version, which names its download and its tag (v<release>).
-release=0.2
+release=0.3
 installed=$HOME/Applications/Pilcrow.app
 
 # Replacing the app while it runs leaves the help system registering the new

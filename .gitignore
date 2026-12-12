@@ -3,6 +3,7 @@
 # Made by the build scripts and Swift Package Manager.
 /build/
 /App/.build/
+/App/.build-*/
 /App/Sources/AnkiCore/Generated/
 /bridge/target/
 

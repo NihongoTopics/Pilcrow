@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking  // Linux
+#endif
 
 /// An imported document, as the browser lists it.
 public struct IRDocument: Sendable, Identifiable, Hashable {
@@ -251,7 +254,7 @@ public struct IRTiers: Sendable {
                 day += 1
             }
             // Cards that never come, at no cards a day, count with no study days.
-            for card in passed + [next].compactMap(\.self) + IteratorSequence(rest) {
+            for card in passed + [next].compactMap(\.self) + Array(IteratorSequence(rest)) {  // Linux
                 spans[card.docID, default: .init(newCards: 0, first: nil, last: nil)].newCards += 1
             }
             documents.append(order)

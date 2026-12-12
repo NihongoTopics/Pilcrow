@@ -1,0 +1,5 @@
+{"schemaVersion": "4.0", "targetTriples": {"aarch64-unknown-linux-gnu": {
+  "sdkRootPath": "/",
+  "swiftResourcesPath": "/opt/swift-aarch64/usr/lib/swift",
+  "swiftStaticResourcesPath": "/opt/swift-aarch64/usr/lib/swift_static",
+  "toolsetPaths": ["toolset.json"]}}}

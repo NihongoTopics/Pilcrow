@@ -1,7 +1,9 @@
 import AnkiCore
 import Foundation
 import Observation
+#if canImport(SwiftUI)
 import SwiftUI
+#endif
 
 /// What the browser shows: the sidebar's lists (Today, Recently Studied, Bookmarks, Reminders, Collection,
 /// Tiers, the favorites and the dossiers), the paragraph cards or the documents of the one chosen, or a

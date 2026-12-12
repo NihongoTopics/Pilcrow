@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Pilcrow
+Comment=A document manager with SRS
+Exec=pilcrow
+Icon=io.github.nihongotopics.Pilcrow
+Terminal=false
+Categories=Education;Office;
+StartupWMClass=PilcrowLinux

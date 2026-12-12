@@ -1,0 +1,6 @@
+// Apple's SDK has an SQLite3 module; on Linux, the three calls ircheck makes are declared
+// here, and their code is the SQLite that Anki's core links into libankibridge.a.
+module SQLite3 {
+    header "sqlite3_min.h"
+    export *
+}

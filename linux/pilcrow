@@ -1,0 +1,33 @@
+#!/bin/sh
+# Starts Pilcrow for Linux from the folder this script is in.
+#
+# Pilcrow needs these system libraries. On Ubuntu 26.04 or 24.04:
+#   sudo apt install libgtk-4-1 libadwaita-1-0 libwebkitgtk-6.0-4 \
+#     libcurl4t64 librsvg2-common fonts-texgyre fonts-dejavu-core
+#
+# Where Pilcrow keeps its collection: $XDG_DATA_HOME/Pilcrow, which is
+# ~/.local/share/Pilcrow unless XDG_DATA_HOME is set. To try Pilcrow on a
+# copy of a collection, set PILCROW_DATA to another folder; Pilcrow then
+# keeps everything (its collection, settings and cache) under that folder.
+#   PILCROW_DATA=~/pilcrow-test ./pilcrow
+
+here=$(dirname "$(readlink -f "$0")")
+lib="$here/lib/pilcrow"
+[ -x "$lib/PilcrowLinux" ] || lib="$here"
+
+if [ -n "$PILCROW_DATA" ]; then
+  mkdir -p "$PILCROW_DATA/data" "$PILCROW_DATA/config" "$PILCROW_DATA/cache" || exit 1
+  export XDG_DATA_HOME="$PILCROW_DATA/data"
+  export XDG_CONFIG_HOME="$PILCROW_DATA/config"
+  export XDG_CACHE_HOME="$PILCROW_DATA/cache"
+fi
+
+missing=$(ldd "$lib/PilcrowLinux" 2>/dev/null | awk '/not found/ { print $1 }')
+if [ -n "$missing" ]; then
+  echo "Pilcrow can't start: these libraries are missing:" >&2
+  echo "$missing" | sed 's/^/  /' >&2
+  echo "See the top of $0 for the packages to install." >&2
+  exit 1
+fi
+
+exec "$lib/PilcrowLinux" "$@"

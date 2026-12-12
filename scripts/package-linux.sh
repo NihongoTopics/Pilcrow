@@ -1,0 +1,40 @@
+#!/bin/bash
+# Packs a built Pilcrow for Linux into build/linux/pilcrow-<version>-linux-<arch>.tar.gz:
+# the start script (linux/pilcrow), an installer for one user, the desktop entry
+# and icon, and in lib/pilcrow the app with what it reads beside itself
+# (Readability.js and import.js for Import, Help/Pilcrow.help for Help).
+# Build first, as linux/README.md says:
+#   x86_64:  App/.build/release/PilcrowLinux
+#   aarch64: App/.build-aarch64/release/PilcrowLinux (cross build, linux/cross)
+# Usage: scripts/package-linux.sh [x86_64|aarch64]
+set -euo pipefail
+
+ir=$(cd "$(dirname "$0")/.." && pwd)
+arch=${1:-$(uname -m)}
+release=0.2
+case "$arch" in
+  x86_64) binary="$ir/App/.build/release/PilcrowLinux" ;;
+  aarch64|arm64) arch=aarch64; binary="$ir/App/.build-aarch64/release/PilcrowLinux" ;;
+  *) echo "Unknown architecture: $arch" >&2; exit 1 ;;
+esac
+[ -x "$binary" ] || { echo "No build at $binary: build it first (linux/README.md)." >&2; exit 1; }
+
+name="pilcrow-$release-linux-$arch"
+out="$ir/build/linux"
+stage="$out/$name"
+rm -rf "$stage"
+mkdir -p "$stage/lib/pilcrow/Help" "$stage/share/applications" "$stage/share/icons/hicolor/256x256/apps"
+
+cp "$binary" "$stage/lib/pilcrow/PilcrowLinux"
+# A smaller download: the symbols are only for the debugger.
+if command -v llvm-strip >/dev/null; then llvm-strip "$stage/lib/pilcrow/PilcrowLinux"; fi
+cp "$ir/vendor/Readability/Readability.js" "$ir/vendor/PBIR/import.js" "$stage/lib/pilcrow/"
+cp -R "$ir/Help/Pilcrow.help" "$stage/lib/pilcrow/Help/"
+cp "$ir/linux/pilcrow" "$ir/linux/install.sh" "$stage/"
+cp "$ir/linux/io.github.nihongotopics.Pilcrow.desktop" "$stage/share/applications/"
+cp "$ir/linux/io.github.nihongotopics.Pilcrow.png" "$stage/share/icons/hicolor/256x256/apps/"
+cp "$ir/linux/INSTALL.md" "$ir/LICENSE" "$stage/"
+chmod +x "$stage/pilcrow" "$stage/install.sh"
+
+tar -C "$out" -czf "$out/$name.tar.gz" "$name"
+echo "$out/$name.tar.gz"

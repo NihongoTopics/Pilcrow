@@ -1,6 +1,8 @@
 import AnkiCore
 import Foundation
+#if canImport(WebKit)
 import WebKit
+#endif
 
 /// What the card view shows: the card's document, and what the page needs
 /// to know about the card (irShow in IRPageScript.swift). A new `id` means

@@ -1,5 +1,7 @@
 import AnkiCore
+#if canImport(SwiftUI)
 import SwiftUI
+#endif
 import Foundation
 import Observation
 

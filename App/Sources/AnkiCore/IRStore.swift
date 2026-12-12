@@ -1,8 +1,14 @@
+#if canImport(CryptoKit)
 import CryptoKit
+#else
+import Crypto  // Linux: swift-crypto, which has CryptoKit's SHA256
+#endif
 import Foundation
+#if canImport(ImageIO)
 import ImageIO
-import Synchronization
 import UniformTypeIdentifiers
+#endif
+import Synchronization
 
 /// A card of one of IR2's note types, all of which point into a document.
 public struct IRCard: Sendable {
@@ -224,6 +230,10 @@ public final class IRStore: Sendable {
     private static func storable(_ data: Data, subtype: String) -> (Data, String)? {
         let kept = ["png": "png", "jpeg": "jpg", "jpg": "jpg", "gif": "gif", "webp": "webp", "svg+xml": "svg"]
         if let ext = kept[subtype] { return (data, ext) }
+        #if !canImport(ImageIO)
+        // Linux: gdk-pixbuf in place of ImageIO (LinuxImage.swift), turned as its orientation says.
+        return LinuxImage.png(data).map { ($0, "png") }
+        #else
         let png = NSMutableData()
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
             let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
@@ -232,6 +242,7 @@ public final class IRStore: Sendable {
         // With the picture's resolution and orientation.
         CGImageDestinationAddImage(destination, image, CGImageSourceCopyPropertiesAtIndex(source, 0, nil))
         return CGImageDestinationFinalize(destination) ? (png as Data, "png") : nil
+        #endif
     }
 
     /// The comment that holds a document's source URL.

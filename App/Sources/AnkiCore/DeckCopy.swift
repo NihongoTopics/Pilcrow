@@ -122,7 +122,11 @@ public enum DeckCopy {
         public let backup: URL
 
         public var errorDescription: String? {
-            "\(reason.localizedDescription) Both collections were backed up first, in \((backup.path as NSString).abbreviatingWithTildeInPath)."
+            #if os(Linux)
+            return "\(reason.localizedDescription) Both collections were backed up first, in \(backup.path)."
+            #else
+            return "\(reason.localizedDescription) Both collections were backed up first, in \((backup.path as NSString).abbreviatingWithTildeInPath)."
+            #endif
         }
     }
 
@@ -183,7 +187,15 @@ public enum DeckCopy {
             try closed.get()
             // SQLite has emptied the copy's -wal file into it on closing; the target's own are empty (checked above).
             for suffix in ["-wal", "-shm"] { try? files.removeItem(atPath: target.collection.path + suffix) }
+            #if os(Linux)
+            // Linux: Foundation's replaceItemAt deleted the target and failed here; rename(2) replaces it in one step.
+            if rename(copy.path, target.collection.path) != 0 {
+                try? files.removeItem(at: target.collection)
+                try files.moveItem(at: copy, to: target.collection)
+            }
+            #else
             _ = try files.replaceItemAt(target.collection, withItemAt: copy)
+            #endif
             return Summary(
                 copied: exported.tiers, emptied: IRDecks.tierNames.filter { !exported.tiers.contains($0) }, cards: cards,
                 documentFiles: written.count, backup: backup)

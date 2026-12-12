@@ -1,8 +1,15 @@
 import AnkiCore
 import Foundation
+#if canImport(ImageIO)
 import ImageIO
 import UniformTypeIdentifiers
+#endif
+#if canImport(WebKit)
 import WebKit
+#endif
+#if canImport(FoundationNetworking)
+import FoundationNetworking  // Linux: URLSession and URLRequest
+#endif
 
 /// Reads an article for import, as the add-on's import does (core.py and
 /// ImportDialog in importer.py), from a file or a web page: the text is
@@ -139,6 +146,13 @@ enum DocumentImport {
 
     // MARK: - Decoding
 
+#if os(Linux)
+    /// Linux: as below, with GLib's iconv for the labels' encodings (LinuxText), which Foundation on
+    /// Linux mostly lacks.
+    static func decode(_ data: Data, isHTML: Bool, charset: String? = nil) -> String {
+        LinuxText.decode(data, labels: [charset, isHTML ? declaredCharset(data) : nil])
+    }
+#else
     /// Text from a file's or page's bytes, as the add-on's decode_text: the
     /// byte order mark; else the server's charset, the page's <meta> (HTML
     /// only) and UTF-8, the first that reads; else a guess from the content;
@@ -163,6 +177,8 @@ enum DocumentImport {
         return String(data: data, encoding: .windowsCP1252) ?? String(decoding: data, as: UTF8.self)
     }
 
+#endif
+
     /// The encoding a page declares: <meta charset>, <meta http-equiv … charset=>, or an XML declaration.
     private static func declaredCharset(_ data: Data) -> String? {
         let head = String(decoding: data.prefix(65536), as: UTF8.self)
@@ -174,6 +190,7 @@ enum DocumentImport {
         return nil
     }
 
+#if !os(Linux)
     /// An encoding by its label, with the meaning the WHATWG Encoding Standard
     /// gives it (the add-on's _WHATWG_LABELS): Shift_JIS is Windows' (with ①
     /// and the like), ISO-8859-1 and ASCII are Windows-1252, and so on.
@@ -207,6 +224,7 @@ enum DocumentImport {
         ]
         return Dictionary(table.flatMap { encoding, labels in labels.map { ($0, encoding) } }) { first, _ in first }
     }()
+#endif
 
     // MARK: - Images
 
@@ -252,9 +270,14 @@ enum DocumentImport {
     private nonisolated static func imageFileExtension(_ data: Data, mime: String) -> String? {
         guard !data.isEmpty else { return nil }
         if mime.hasPrefix("image/") { return imageExtension(mime) }
+        #if !canImport(ImageIO)
+        // Linux: gdk-pixbuf in place of ImageIO.
+        return LinuxImage.fileExtension(data)
+        #else
         guard let source = CGImageSourceCreateWithData(data as CFData, nil), let type = CGImageSourceGetType(source)
         else { return nil }
         return UTType(type as String)?.preferredFilenameExtension
+        #endif
     }
 
     /// A file extension for an image's MIME type, as the add-on's _ext_for.

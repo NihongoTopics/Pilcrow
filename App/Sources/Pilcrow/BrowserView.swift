@@ -456,11 +456,11 @@ private struct Preview: ViewModifier {
     func body(content: Content) -> some View {
         content.inspector(isPresented: $browser.showsPreview) {
             CardPane(browser: browser, focus: focus)
-                // As Finder's preview pane: 250 points to begin with, from 240
-                // to 480 (PreviewPaneWidth; its split view item's minimum and
+                // 460 points to begin with, from 240 to 480 as Finder's preview
+                // pane (PreviewPaneWidth; its split view item's minimum and
                 // maximum thickness). The middle column, like Finder's file
                 // list, has no width of its own and takes the rest.
-                .inspectorColumnWidth(min: 240, ideal: 250, max: 480)
+                .inspectorColumnWidth(min: 240, ideal: 460, max: 480)
         }
     }
 }

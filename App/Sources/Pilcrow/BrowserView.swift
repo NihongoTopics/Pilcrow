@@ -456,11 +456,15 @@ private struct Preview: ViewModifier {
     func body(content: Content) -> some View {
         content.inspector(isPresented: $browser.showsPreview) {
             CardPane(browser: browser, focus: focus)
-                // 460 points to begin with, from 240 to 480 as Finder's preview
-                // pane (PreviewPaneWidth; its split view item's minimum and
-                // maximum thickness). The middle column, like Finder's file
-                // list, has no width of its own and takes the rest.
-                .inspectorColumnWidth(min: 240, ideal: 460, max: 480)
+                // 460 points to begin with, its widest, and no narrower than 240,
+                // as Finder's preview pane (its split view item's minimum
+                // thickness). Finder's widest is 480, but SwiftUI counts an
+                // inspector's width twice in the window's least width, and at
+                // 480 the window's 1300 points have no room for the sidebar at
+                // its widest: on a document's page, AppKit stops the app. The
+                // middle column, like Finder's file list, has no width of its
+                // own and takes the rest.
+                .inspectorColumnWidth(min: 240, ideal: 460, max: 460)
         }
     }
 }
@@ -1839,7 +1843,7 @@ private struct CardPane: View {
             // While the first list is read: a view with nothing in it, so the
             // pane keeps its width (inspectorColumnWidth), which
             // with no view at all is set on nothing, and the pane grew past
-            // its 480 points.
+            // its widest.
             Color.clear
         }
     }

@@ -12,8 +12,8 @@ struct PilcrowApp: App {
         // (The menu bar).
         Window("Browser", id: BrowserView.windowID) {
             BrowserView(model: model)
-                // At least 1300 points wide, so the sidebar, the list and the preview at its widest
-                // (480 points) all fit. When the preview is dragged wider than a narrower window has
+                // At least 1300 points wide, so the sidebar and the preview at their widest (220 and
+                // 460 points) and the list all fit. When the preview is dragged wider than a narrower window has
                 // room for, AppKit stops the app while it updates the window's constraints (macOS 27;
                 // a bare split view with an inspector does the same at 800 points, and not at 1300,
                 // tried 2026-12-13).

@@ -12,11 +12,12 @@ struct PilcrowApp: App {
         // (The menu bar).
         Window("Browser", id: BrowserView.windowID) {
             BrowserView(model: model)
-                // No width of its own: the split view's columns set the window's least width. With a
-                // least width here, dragging the preview's divider to its widest had AppKit's split view
-                // lay the window out again and again until it stopped the app (macOS 27; a bare split
-                // view with an inspector and this frame does the same, tried 2026-11-28).
-                .frame(minHeight: 500)
+                // At least 1300 points wide, so the sidebar, the list and the preview at its widest
+                // (480 points) all fit. When the preview is dragged wider than a narrower window has
+                // room for, AppKit stops the app while it updates the window's constraints (macOS 27;
+                // a bare split view with an inspector does the same at 800 points, and not at 1300,
+                // tried 2026-12-13).
+                .frame(minWidth: 1300, minHeight: 500)
                 .task { await model.openAtLaunch() }
                 .modifier(DayWhenActive(model: model))
         }

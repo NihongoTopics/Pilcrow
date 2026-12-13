@@ -475,7 +475,7 @@ private struct Preview: ViewModifier {
 /// rows it adds to), and one over the middle column and the preview together,
 /// as Finder's is over its files and its preview pane (Preview). There, what
 /// makes documents comes first, as Mail's New Message does; then, after a
-/// flexible space, More and Preview, and at the trailing edge the search field (Search). How the list is
+/// space, More and Preview, and at the trailing edge the search field (Search). How the list is
 /// shown is chosen in the View menu alone (as Paragraphs … as Websites), as
 /// Music's playlists' views are. Preview, Bookmark Card, Make Missing
 /// Paragraph Cards and Delete from Collection are for people who add them
@@ -510,7 +510,7 @@ private struct BrowserToolbar: ViewModifier {
     private var items: some CustomizableToolbarContent {
         makingItems
         shownItems
-        ToolbarSpacer(.flexible)
+        ToolbarSpacer(.fixed)
         more
         preview
     }
@@ -532,9 +532,9 @@ private struct BrowserToolbar: ViewModifier {
     /// additional actions"): on a document's page, the items of its title's
     /// context menu; on a list, those of its row in the sidebar. Only what
     /// applies there, as a context menu has it; dimmed where nothing does
-    /// (Recently Studied, Bookmarks, Tiers), as the toolbar's items are. At the
-    /// toolbar's trailing end, as Music has it; as the ellipsis alone, as
-    /// Music's, with no arrow.
+    /// (Recently Studied, Bookmarks, Tiers), as the toolbar's items are. A
+    /// space after what makes documents, with the search field at the trailing
+    /// edge; as the ellipsis alone, as Music's, with no arrow.
     private var more: some CustomizableToolbarContent {
         ToolbarItem(id: "more") {
             Menu("More", systemImage: "ellipsis") {

@@ -744,7 +744,7 @@ final class BrowserModel {
             var read = reads[item]
             if read == nil { read = try await self.read(item, from: store) }
             guard let read else { return }
-            let shown = position.query.isEmpty ? read : try await searched(read, for: position.query, from: store)
+            let shown = position.query.isEmpty ? read : try await searched(read, of: item, for: position.query, from: store)
             let sort = paragraphSort(of: item), rows = await paragraphRows(of: shown.list, sortedBy: sort)
             guard listPosition == position else { return }
             if item != .today { reads[item] = read }
@@ -812,21 +812,8 @@ final class BrowserModel {
             }
             bookmarks = read.0
             return ListRead(list: read.2, titles: Self.documents(of: read.2, in: read.1, withNone: false))
-        case .reminders:
-            // In the order they were imported, as in Collection.
-            let all = documents
-            let own = try await inBackground {
-                let ids = try store.reminderDocumentIDs()
-                return all.filter { ids.contains($0.id) }
-            }
-            return try await read(of: own, from: store)
-        case .dossier(let id):
-            let ids = dossiers.first { $0.id == id }?.documents ?? []
-            return try await read(of: ids.compactMap { id in documents.first { $0.id == id } }, from: store)
-        case .info(let field, let name):
-            // In the order they were imported, as in Collection.
-            let own = documents.filter { $0.values(of: field).contains(name) }
-            return try await read(of: own, from: store)
+        case .reminders, .dossier, .info:
+            return try await read(of: ownDocuments(of: item, from: store) ?? [], from: store)
         case .collection:
             let all = documents
             let read = try await inBackground { try store.list(of: all) }
@@ -842,12 +829,56 @@ final class BrowserModel {
     }
 
     /// A list searched: its paragraph cards whose Text has the query, as Anki's search finds them
-    /// (IRStore.paragraphNotes), in their order, and the documents they are in, in theirs.
-    private func searched(_ read: ListRead, for query: String, from store: IRStore) async throws -> ListRead {
+    /// (ankiSearch), in their order, and the documents they are in, in theirs. Where Anki can't name
+    /// the list's paragraph cards, every document's are searched and the list keeps its own.
+    private func searched(_ read: ListRead, of item: SidebarItem, for query: String, from store: IRStore) async throws -> ListRead {
         guard let list = read.list else { return read }
-        let notes = try await inBackground { try store.paragraphNotes(withText: query) }
+        let search = try await ankiSearch(for: query, on: item, from: store)
+        let notes = try await inBackground { try store.paragraphNotes(matching: search ?? store.search(forText: query)) }
         let found = list.filtered(toNotes: notes)
         return ListRead(list: found, titles: Self.documents(of: found, in: read.titles, withNone: false))
+    }
+
+    /// The documents of a list made of documents chosen for it: Reminders', a dossier's in its own
+    /// order, an author's or the like; Reminders' and an author's in the order they were imported, as
+    /// in Collection. None for any other list.
+    private func ownDocuments(of item: SidebarItem, from store: IRStore) async throws -> [IRDocument]? {
+        switch item {
+        case .reminders:
+            let all = documents
+            return try await inBackground {
+                let ids = try store.reminderDocumentIDs()
+                return all.filter { ids.contains($0.id) }
+            }
+        case .dossier(let id):
+            let ids = dossiers.first { $0.id == id }?.documents ?? []
+            return ids.compactMap { id in documents.first { $0.id == id } }
+        case .info(let field, let name):
+            return documents.filter { $0.values(of: field).contains(name) }
+        case .today, .recentlyStudied, .bookmarks, .collection, .tiers, .document, .search:
+            return nil
+        }
+    }
+
+    /// The search Anki makes of a page's search, as Anki's browser shows it, which finds what the page
+    /// shows (IRStore.search(forText:inDocuments:)): the paragraph cards of every document for
+    /// Collection, or of the page's documents, by their DocIds. None for Today, Recently Studied and
+    /// Bookmarks, which hold the paragraph cards of cards chosen by study or by a bookmark on a card
+    /// made from them, which Anki's search can't name; and none for a page with no documents.
+    private func ankiSearch(for query: String, on page: SidebarItem, from store: IRStore) async throws -> String? {
+        let ids: [String]?
+        switch page {
+        case .collection:
+            ids = nil
+        case .document(let id):
+            ids = [id]
+        case .reminders, .dossier, .info:
+            guard let own = try await ownDocuments(of: page, from: store), !own.isEmpty else { return nil }
+            ids = own.map(\.id)
+        case .today, .recentlyStudied, .bookmarks, .tiers, .search:
+            return nil
+        }
+        return try await inBackground { try store.search(forText: query, inDocuments: ids) }
     }
 
     /// The list of a few of the documents, with those that have no paragraph cards among its documents too.
@@ -1328,11 +1359,13 @@ final class BrowserModel {
     /// File ▸ Get Info: for the search shown, the search Anki makes of it (SearchInfo); else for the documents selected.
     func getInfo() async {
         guard let (query, page) = shownSearch else { return await getInfo(selectedDocuments) }
-        let documentID = page.document
-        guard let store,
-            let search = try? await inBackground({ try store.search(forText: query, inDocument: documentID) })
-        else { return }
-        searchInfo = SearchInfo(name: name(of: .search(query, page)), search: search)
+        guard let store else { return }
+        do {
+            let search = try await ankiSearch(for: query, on: page, from: store)
+            searchInfo = SearchInfo(name: name(of: .search(query, page)), search: search)
+        } catch {
+            self.error = error.localizedDescription
+        }
     }
 
     /// The search of the page shown, if it is one: its query and the page it searches.
@@ -1340,12 +1373,12 @@ final class BrowserModel {
         if case .search(let query, let page) = shownPage { (query, page) } else { nil }
     }
 
-    /// Get Info for a search: its name, and the search Anki makes of it, as Anki's browser shows it
-    /// (IRStore.search(forText:inDocument:)).
+    /// Get Info for a search: its name, and the search Anki makes of it, as Anki's browser shows it,
+    /// where Anki can make one (ankiSearch).
     struct SearchInfo: Identifiable {
         let id = UUID()
         let name: String
-        let search: String
+        let search: String?
     }
     var searchInfo: SearchInfo?
 
@@ -1957,7 +1990,7 @@ final class BrowserModel {
         }
         do {
             let notes = try await inBackground {
-                try store.paragraphNotes(withText: search.query, inDocument: search.documentID)
+                try store.paragraphNotes(matching: store.search(forText: search.query, inDocuments: [search.documentID]))
             }
             guard pageSearch == search else { return }
             pageFound = (search, notes)

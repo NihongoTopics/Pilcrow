@@ -21,25 +21,31 @@ public struct IRSearch: Codable, Sendable, Hashable {
 }
 
 extension IRStore {
-    /// The search for the paragraph cards whose Text has each word of the text, in any order; with a
-    /// document's ID, that document's alone. A field term is Anki's only way to search one field, and
+    /// The search for the paragraph cards whose Text has each word of the text, in any order; with
+    /// documents' IDs, those documents' alone, as Anki searches for several of them (search(forCardsOf:)),
+    /// or every document's without. A field term is Anki's only way to search one field, and
     /// it takes a whole field, so each word has a term of its own, `"Text:*word*"`, as Anki's own
     /// search for several words finds them all, anywhere: its case ignored, `*` standing for any
     /// characters and `_` for one. The Text is the paragraph's HTML, so the search finds the HTML's
     /// words too. Written as Anki's browser shows a search once it is made (build_search_string), so
     /// Get Info shows it as Anki would.
-    public func search(forText text: String, inDocument docID: String? = nil) throws -> String {
-        var terms = ["note:\(Self.paragraphType)"]
-        terms += text.split(whereSeparator: \.isWhitespace).map { "Text:*\($0)*" }
-        if let docID { terms.append("DocId:\(docID)") }
+    public func search(forText text: String, inDocuments docIDs: [String]? = nil) throws -> String {
         // Each term quoted: inside quotes, Anki's search takes a quote or a backslash only after a backslash.
-        let search = terms.map { "\"" + $0.replacing("\\", with: "\\\\").replacing("\"", with: "\\\"") + "\"" }
-        return try backend.buildSearchString(.with { $0.parsableText = search.joined(separator: " ") }).val
+        func quoted(_ term: String) -> String {
+            "\"" + term.replacing("\\", with: "\\\\").replacing("\"", with: "\\\"") + "\""
+        }
+        var search = quoted("note:\(Self.paragraphType)")
+        for word in text.split(whereSeparator: \.isWhitespace) { search += " " + quoted("Text:*\(word)*") }
+        if let docIDs {
+            let terms = docIDs.map { quoted("DocId:\($0)") }.joined(separator: " OR ")
+            search += docIDs.count > 1 ? " (\(terms))" : " " + terms
+        }
+        return try backend.buildSearchString(.with { $0.parsableText = search }).val
     }
 
-    /// The notes of the paragraph cards the search for the text finds (search(forText:inDocument:)), by their IDs.
-    public func paragraphNotes(withText text: String, inDocument docID: String? = nil) throws -> Set<Int64> {
-        Set(try backend.noteIDs(matching: search(forText: text, inDocument: docID)))
+    /// The notes of the paragraph cards a search finds (search(forText:inDocuments:)), by their IDs.
+    public func paragraphNotes(matching search: String) throws -> Set<Int64> {
+        Set(try backend.noteIDs(matching: search))
     }
 }
 

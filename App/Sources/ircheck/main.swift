@@ -254,6 +254,9 @@ check(try found("\"hi\"") == ["p2"] && found("\\ there") == ["p2"] && found("p1"
 check(try found(String(searched.prefix(6))) == [] && found("reading", inDocument: nil) == [], "DocId isn't searched; other documents' cards aren't in the list")
 check(try store.paragraphNotes(withText: "Reading", inDocument: searched).isEmpty
     && !store.paragraphNotes(withText: "Reading").isEmpty, "a document's search finds only its paragraph cards")
+check(try store.search(forText: "blue") == "\"note:IR2 Paragraph\" Text:*blue*"
+    && store.search(forText: "sky blue", inDocument: "d1") == "\"note:IR2 Paragraph\" \"Text:*sky blue*\" DocId:d1",
+    "a search is written as Anki's browser shows it")
 let filteredList = searchedList.filtered(toNotes: try store.paragraphNotes(withText: "blue"))
 check(filteredList.cards.allSatisfy { $0.card.paragraph == "p1" } && !filteredList.cards.isEmpty
     && filteredList.numbers[filteredList.paragraphs[0].id] == 1, "a filtered list keeps its paragraph cards' cards and numbers")

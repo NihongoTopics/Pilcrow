@@ -21,16 +21,22 @@ public struct IRSearch: Codable, Sendable, Hashable {
 }
 
 extension IRStore {
-    /// The paragraph cards whose Text has the text, by their notes' IDs; with a document's ID,
-    /// that document's alone. Anki's own search for a field, as `"Text:*text*"` finds it in Anki's
-    /// browser: the text as one, its case ignored, `*` standing for any characters and `_` for
-    /// one. The Text is the paragraph's HTML, so the search finds the HTML's words too.
-    public func paragraphNotes(withText text: String, inDocument docID: String? = nil) throws -> Set<Int64> {
+    /// The search for the paragraph cards whose Text has the text; with a document's ID, that
+    /// document's alone. Anki's own search for a field, `"Text:*text*"`: the text as one, its case
+    /// ignored, `*` standing for any characters and `_` for one. The Text is the paragraph's HTML, so
+    /// the search finds the HTML's words too. Written as Anki's browser shows a search once it is made
+    /// (build_search_string), so Get Info shows it as Anki would.
+    public func search(forText text: String, inDocument docID: String? = nil) throws -> String {
         // Inside the quotes, Anki's search takes a quote or a backslash only after a backslash.
         let quoted = text.replacing("\\", with: "\\\\").replacing("\"", with: "\\\"")
         var search = "\"note:\(Self.paragraphType)\" \"Text:*\(quoted)*\""
         if let docID { search += " \"DocId:\(docID)\"" }
-        return Set(try backend.noteIDs(matching: search))
+        return try backend.buildSearchString(.with { $0.parsableText = search }).val
+    }
+
+    /// The notes of the paragraph cards the search for the text finds (search(forText:inDocument:)), by their IDs.
+    public func paragraphNotes(withText text: String, inDocument docID: String? = nil) throws -> Set<Int64> {
+        Set(try backend.noteIDs(matching: search(forText: text, inDocument: docID)))
     }
 }
 

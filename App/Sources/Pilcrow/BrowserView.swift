@@ -255,6 +255,9 @@ struct BrowserView: View {
                 draft: draft, cancel: { browser.reminderDraft = nil },
                 save: { draft in Task { await browser.setReminder(draft) } })
         }
+        .sheet(item: $browser.searchInfo) { info in
+            SearchInfoSheet(info: info) { browser.searchInfo = nil }
+        }
         .sheet(item: $browser.infoDraft) { draft in
             DocumentInfoSheet(
                 draft: draft, suggestions: browser.infoValues, cancel: { browser.infoDraft = nil },
@@ -483,9 +486,9 @@ private struct Preview: ViewModifier {
 /// rows it adds to), and one over the middle column and the preview together,
 /// as Finder's is over its files and its preview pane (Preview). There, what
 /// makes documents comes first, as Mail's New Message does; then, after a
-/// space, More and Preview, and at the trailing edge the search field (Search). How the list is
+/// space, Get Info, More and Preview, and at the trailing edge the search field (Search). How the list is
 /// shown is chosen in the View menu alone (as Paragraphs … as Websites), as
-/// Music's playlists' views are. Preview, Bookmark Card, Make Missing
+/// Music's playlists' views are. Preview, Add to Favorites, Bookmark Card, Make Missing
 /// Paragraph Cards and Delete from Collection are for people who add them
 /// (defaultCustomization(_:options:)). Studying isn't in the toolbar: each
 /// list's and document's page has its Study button under its title, and the
@@ -512,8 +515,29 @@ private struct BrowserToolbar: ViewModifier {
         makingItems
         shownItems
         ToolbarSpacer(.fixed)
+        getInfo
         more
+        favorite
         preview
+    }
+
+    /// File ▸ Get Info, with the info symbol: for the search shown, or else the documents selected.
+    private var getInfo: some CustomizableToolbarContent {
+        ToolbarItem(id: "getInfo") {
+            Button("Get Info", systemImage: "info.circle") { Task { await browser.getInfo() } }
+                .disabled(!browser.canGetInfo)
+                .help("Get Info")
+        }
+    }
+
+    /// File ▸ Add to Favorites, for the page shown; not in the toolbar to begin with, as Bookmark Card isn't.
+    private var favorite: some CustomizableToolbarContent {
+        ToolbarItem(id: "favorite") {
+            let page = browser.shownPage
+            FavoriteButton(browser: browser, items: page.map { [$0] } ?? [], inToolbar: true)
+                .disabled(page == nil || !browser.showsFavorites)
+        }
+        .defaultCustomization(.hidden)
     }
 
     /// View ▸ Show/Hide Preview as Finder's Preview item, with its name and
@@ -802,10 +826,19 @@ struct DossierMenuItems: View {
 struct FavoriteButton: View {
     let browser: BrowserModel?
     let items: [BrowserModel.SidebarItem]
+    /// In the toolbar, with a star, filled while they are favorites, as Bookmark Card's bookmark is
+    /// filled while the card has one.
+    var inToolbar = false
 
     var body: some View {
-        Button(browser?.areFavorites(items) == true ? "Remove from Favorites" : "Add to Favorites") {
-            browser?.toggleFavorites(items)
+        let favorite = browser?.areFavorites(items) == true
+        let title = favorite ? "Remove from Favorites" : "Add to Favorites"
+        let toggle: () -> Void = { browser?.toggleFavorites(items) }
+        if inToolbar {
+            Button(title, systemImage: favorite ? "star.fill" : "star", action: toggle)
+                .help(title)
+        } else {
+            Button(title, action: toggle)
         }
     }
 }
@@ -948,6 +981,34 @@ private struct SeveralInfoSheet: View {
             ToolbarItem(placement: .confirmationAction) {
                 Button("Save") { save(draft) }
                     .disabled(!draft.dateIsValid)
+            }
+        }
+    }
+}
+
+/// Get Info for a search: its name, and its query, the search Anki makes of it as Anki's browser shows it, as text
+/// that can be selected and copied but not changed, to search for the same paragraph cards in Anki. SwiftUI
+/// has no text field that can't be edited: one given a constant still takes what is typed (macOS 27).
+/// Nothing in the sheet is edited, so it has Done alone.
+private struct SearchInfoSheet: View {
+    let info: BrowserModel.SearchInfo
+    let done: () -> Void
+
+    var body: some View {
+        Form {
+            Section {
+                LabeledContent("Query") {
+                    Text(info.search).textSelection(.enabled)
+                }
+            } header: {
+                Text(info.name).font(.headline)
+            }
+        }
+        .frame(minWidth: 420)
+        .padding(20)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Done", action: done)
             }
         }
     }

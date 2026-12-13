@@ -185,14 +185,15 @@ private struct MenuCommands: Commands {
                 .disabled(page == nil || browser?.showsFavorites != true)
             // As Music's Song ▸ Get Info, for that document or the titles selected, or in the study
             // window for the card's document, as Open Document is; without ⌘I, which is Format ▸ Italic.
+            // On a search's page, for the search (BrowserModel.getInfo()).
             Button("Get Info") {
                 if let review {
                     Task { await review.getInfo() }
                 } else {
-                    Task { await browser?.getInfo(selected) }
+                    Task { await browser?.getInfo() }
                 }
             }
-            .disabled(review.map { $0.irCard == nil } ?? selected.isEmpty)
+            .disabled(review.map { $0.irCard == nil } ?? (browser?.canGetInfo != true))
             // A new paragraph card for each of that document's paragraphs without one (a card
             // discarded, a note deleted in Anki), as import makes them, so they can be edited again.
             // Named as import's own words have it ("makes … a paragraph card"), as Finder's Make Alias:

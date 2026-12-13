@@ -1322,6 +1322,33 @@ final class BrowserModel {
 
     // MARK: - Get Info
 
+    /// What File ▸ Get Info and the toolbar's Get Info are for: the search shown, or else the documents selected.
+    var canGetInfo: Bool { shownSearch != nil || !selectedDocuments.isEmpty }
+
+    /// File ▸ Get Info: for the search shown, the search Anki makes of it (SearchInfo); else for the documents selected.
+    func getInfo() async {
+        guard let (query, page) = shownSearch else { return await getInfo(selectedDocuments) }
+        let documentID = page.document
+        guard let store,
+            let search = try? await inBackground({ try store.search(forText: query, inDocument: documentID) })
+        else { return }
+        searchInfo = SearchInfo(name: name(of: .search(query, page)), search: search)
+    }
+
+    /// The search of the page shown, if it is one: its query and the page it searches.
+    private var shownSearch: (query: String, page: SidebarItem)? {
+        if case .search(let query, let page) = shownPage { (query, page) } else { nil }
+    }
+
+    /// Get Info for a search: its name, and the search Anki makes of it, as Anki's browser shows it
+    /// (IRStore.search(forText:inDocument:)).
+    struct SearchInfo: Identifiable {
+        let id = UUID()
+        let name: String
+        let search: String
+    }
+    var searchInfo: SearchInfo?
+
     /// Get Info: shows the document's info to be edited (DocumentInfoSheet).
     func getInfo(documentID: String) async {
         guard let store, let document = documents.first(where: { $0.id == documentID }) else { return }

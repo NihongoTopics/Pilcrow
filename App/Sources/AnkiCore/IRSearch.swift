@@ -21,17 +21,20 @@ public struct IRSearch: Codable, Sendable, Hashable {
 }
 
 extension IRStore {
-    /// The search for the paragraph cards whose Text has the text; with a document's ID, that
-    /// document's alone. Anki's own search for a field, `"Text:*text*"`: the text as one, its case
-    /// ignored, `*` standing for any characters and `_` for one. The Text is the paragraph's HTML, so
-    /// the search finds the HTML's words too. Written as Anki's browser shows a search once it is made
-    /// (build_search_string), so Get Info shows it as Anki would.
+    /// The search for the paragraph cards whose Text has each word of the text, in any order; with a
+    /// document's ID, that document's alone. A field term is Anki's only way to search one field, and
+    /// it takes a whole field, so each word has a term of its own, `"Text:*word*"`, as Anki's own
+    /// search for several words finds them all, anywhere: its case ignored, `*` standing for any
+    /// characters and `_` for one. The Text is the paragraph's HTML, so the search finds the HTML's
+    /// words too. Written as Anki's browser shows a search once it is made (build_search_string), so
+    /// Get Info shows it as Anki would.
     public func search(forText text: String, inDocument docID: String? = nil) throws -> String {
-        // Inside the quotes, Anki's search takes a quote or a backslash only after a backslash.
-        let quoted = text.replacing("\\", with: "\\\\").replacing("\"", with: "\\\"")
-        var search = "\"note:\(Self.paragraphType)\" \"Text:*\(quoted)*\""
-        if let docID { search += " \"DocId:\(docID)\"" }
-        return try backend.buildSearchString(.with { $0.parsableText = search }).val
+        var terms = ["note:\(Self.paragraphType)"]
+        terms += text.split(whereSeparator: \.isWhitespace).map { "Text:*\($0)*" }
+        if let docID { terms.append("DocId:\(docID)") }
+        // Each term quoted: inside quotes, Anki's search takes a quote or a backslash only after a backslash.
+        let search = terms.map { "\"" + $0.replacing("\\", with: "\\\\").replacing("\"", with: "\\\"") + "\"" }
+        return try backend.buildSearchString(.with { $0.parsableText = search.joined(separator: " ") }).val
     }
 
     /// The notes of the paragraph cards the search for the text finds (search(forText:inDocument:)), by their IDs.

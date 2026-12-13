@@ -239,7 +239,7 @@ check(bookmarks.cards.count == 3 && p1Marked.cards.filter(bookmarks.contains).co
 let bookmarkedList = try store.list(of: listed, onlyTheirCards: true).bookmarked(bookmarks)
 check(Set(bookmarkedList.paragraphs.map(\.anchor)) == ["p1", "p2"] && bookmarkedList.cards.count == 3
     && bookmarkedList.numbers[bookmarkedList.paragraphs[0].id] != nil, "Bookmarks lists p1 and p2, for the bookmarked cards")
-// Search: the paragraph cards whose Text has the text, its case ignored, a quote or a backslash
+// Search: the paragraph cards whose Text has each word, in any order, its case ignored, a quote or a backslash
 // taken as it is; another document's, a cloze's and the DocId's don't count.
 let searched = try store.importDocument(
     html: "<div data-ir=\"p1\"><p>The Blue sky.</p></div><div data-ir=\"p2\"><p>Say \"hi\" \\ there.</p></div>",
@@ -249,13 +249,14 @@ func found(_ text: String, inDocument: String? = searched) throws -> [String] {
     let notes = try store.paragraphNotes(withText: text, inDocument: inDocument)
     return searchedList.filtered(toNotes: notes).paragraphs.map(\.anchor).sorted()
 }
-check(try found("blue") == ["p1"] && found("BLUE SKY") == ["p1"] && found("sky blue") == [], "a search finds the text as one, in any case")
+check(try found("blue") == ["p1"] && found("BLUE SKY") == ["p1"] && found("sky  the") == ["p1"] && found("blue rain") == [],
+    "a search finds every word, in any order and any case")
 check(try found("\"hi\"") == ["p2"] && found("\\ there") == ["p2"] && found("p1") == [], "quotes and backslashes are text; AnchorId isn't searched")
 check(try found(String(searched.prefix(6))) == [] && found("reading", inDocument: nil) == [], "DocId isn't searched; other documents' cards aren't in the list")
 check(try store.paragraphNotes(withText: "Reading", inDocument: searched).isEmpty
     && !store.paragraphNotes(withText: "Reading").isEmpty, "a document's search finds only its paragraph cards")
 check(try store.search(forText: "blue") == "\"note:IR2 Paragraph\" Text:*blue*"
-    && store.search(forText: "sky blue", inDocument: "d1") == "\"note:IR2 Paragraph\" \"Text:*sky blue*\" DocId:d1",
+    && store.search(forText: "sky blue", inDocument: "d1") == "\"note:IR2 Paragraph\" Text:*sky* Text:*blue* DocId:d1",
     "a search is written as Anki's browser shows it")
 let filteredList = searchedList.filtered(toNotes: try store.paragraphNotes(withText: "blue"))
 check(filteredList.cards.allSatisfy { $0.card.paragraph == "p1" } && !filteredList.cards.isEmpty

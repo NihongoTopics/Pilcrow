@@ -443,12 +443,11 @@ private extension View {
 /// The preview, an inspector, as Finder's preview pane is (its split view item is made
 /// with inspectorWithViewController:), which View ▸ Hide Preview hides and Show Preview
 /// shows again, and which hides as its divider is dragged to the edge. On the split
-/// view, so the toolbar parts at the preview's divider, as Mail's parts at each of its
-/// columns' (BrowserToolbar). On the detail column, or on each view of its navigation
-/// stack, the toolbar has no part over the preview: the middle column's items and the
-/// preview's are laid out as one, the flexible spaces sharing the room over both, and the
-/// middle column's items stand over the preview (macOS 27). And outside the stack, a page pushed onto
-/// it has no preview.
+/// view, outside the middle column's navigation stack, so a page pushed onto the stack
+/// has the preview too. It declares no toolbar items: a view in the inspector that
+/// has toolbar items gives the toolbar a section of its own over the preview, parted
+/// at its divider (macOS 27), and the browser's toolbar is one section over the middle
+/// column and the preview, as Finder's is over its files and its preview pane (BrowserToolbar).
 private struct Preview: ViewModifier {
     @Bindable var browser: BrowserModel
     var focus: FocusState<BrowserView.Pane?>.Binding
@@ -456,20 +455,6 @@ private struct Preview: ViewModifier {
     func body(content: Content) -> some View {
         content.inspector(isPresented: $browser.showsPreview) {
             CardPane(browser: browser, focus: focus)
-                // In the window's toolbar, customized with it. Declared with the preview, it stays in the
-                // toolbar while the preview is hidden (seen on macOS 27, 2026-11-23).
-                .toolbar(id: BrowserView.toolbarID) {
-                    ToolbarSpacer(.flexible)
-                    // View ▸ Show/Hide Preview as Finder's Preview item, with its name and symbol,
-                    // for people who add it, as Finder has it: at the trailing edge, over the
-                    // preview, as the sidebar button is at the leading edge over the sidebar,
-                    // and there while the preview is hidden, as the sidebar button is.
-                    ToolbarItem(id: "preview") {
-                        Button("Preview", systemImage: "sidebar.trailing") { browser.showsPreview.toggle() }
-                            .help(browser.showsPreview ? "Hide Preview" : "Show Preview")
-                    }
-                    .defaultCustomization(.hidden)
-                }
                 // As Finder's preview pane: 250 points to begin with, from 240
                 // to 480 (PreviewPaneWidth; its split view item's minimum and
                 // maximum thickness). The middle column, like Finder's file
@@ -483,13 +468,13 @@ private struct Preview: ViewModifier {
 /// toolbar(id:content:)): Control-click it, or View ▸ Customize Toolbar…
 /// Every item is a menu bar command, dimmed when its menu item is
 /// (Toolbars, macOS), with the symbol Finder's toolbar items have for
-/// the same kind of command (New Folder, Delete). Each item is over the
-/// column it is for, as in Mail and Notes, whose toolbars part at the
-/// columns' dividers: Preview over the preview (Preview), the rest over the
-/// middle column. The sidebar's part has only the sidebar button: New Dossier
-/// is the + in the Dossiers heading, beside the rows it adds to.
-/// There, what makes documents comes first, as Mail's New Message does; at
-/// the column's trailing end, after a flexible space, More. How the list is
+/// the same kind of command (New Folder, Delete). The toolbar has two
+/// sections, parted at the sidebar's divider: the sidebar's, with only the
+/// sidebar button (New Dossier is the + in the Dossiers heading, beside the
+/// rows it adds to), and one over the middle column and the preview together,
+/// as Finder's is over its files and its preview pane (Preview). There, what
+/// makes documents comes first, as Mail's New Message does; then, after a
+/// flexible space, More and Preview. How the list is
 /// shown is chosen in the View menu alone (as Paragraphs … as Websites), as
 /// Music's playlists' views are. Preview, Bookmark Card, Make Missing
 /// Paragraph Cards and Delete from Collection are for people who add them
@@ -498,13 +483,13 @@ private struct Preview: ViewModifier {
 /// Study menu has it too.
 ///
 /// The views of the middle column's navigation stack have it, the list and a
-/// document's page alike, so its items are in the middle column's part of the
-/// toolbar, after the separator over the sidebar's divider, and stay while a
-/// document's page is open: SwiftUI puts a toolbar's items in the section of
-/// the column whose view has the toolbar (ToolbarItemPlacement.automatic: "the
-/// current toolbar section"), and a page pushed onto a navigation stack has
-/// its own toolbar. On the whole split view, the spaces between the groups
-/// went into the sidebar's part, before the sidebar button.
+/// document's page alike, so its items are in the section after the separator
+/// over the sidebar's divider, and stay while a document's page is open:
+/// SwiftUI puts a toolbar's items in the section of the column whose view has
+/// the toolbar (ToolbarItemPlacement.automatic: "the current toolbar
+/// section"), and a page pushed onto a navigation stack has its own toolbar.
+/// On the whole split view, the spaces between the groups went into the
+/// sidebar's section, before the sidebar button.
 private struct BrowserToolbar: ViewModifier {
     let model: CollectionModel
     let browser: BrowserModel
@@ -519,6 +504,19 @@ private struct BrowserToolbar: ViewModifier {
         shownItems
         ToolbarSpacer(.flexible)
         more
+        preview
+    }
+
+    /// View ▸ Show/Hide Preview as Finder's Preview item, with its name and
+    /// symbol, for people who add it, as Finder has it: at the trailing edge,
+    /// over the preview, and there while the preview is hidden, as the sidebar
+    /// button is at the leading edge.
+    private var preview: some CustomizableToolbarContent {
+        ToolbarItem(id: "preview") {
+            Button("Preview", systemImage: "sidebar.trailing") { browser.showsPreview.toggle() }
+                .help(browser.showsPreview ? "Hide Preview" : "Show Preview")
+        }
+        .defaultCustomization(.hidden)
     }
 
     /// More, for what the column shows, as Music's More button is for the
@@ -527,7 +525,7 @@ private struct BrowserToolbar: ViewModifier {
     /// context menu; on a list, those of its row in the sidebar. Only what
     /// applies there, as a context menu has it; dimmed where nothing does
     /// (Recently Studied, Bookmarks, Tiers), as the toolbar's items are. At the
-    /// column's trailing end, as Music has it; as the ellipsis alone, as
+    /// toolbar's trailing end, as Music has it; as the ellipsis alone, as
     /// Music's, with no arrow.
     private var more: some CustomizableToolbarContent {
         ToolbarItem(id: "more") {

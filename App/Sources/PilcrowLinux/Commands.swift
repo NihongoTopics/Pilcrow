@@ -57,8 +57,8 @@ enum Commands {
         actions.add("show-statistics", enabled: { browser?.shownDocument != nil && model.deck != nil }) {
             if let document = browser?.shownDocument { StatisticsWindow.show(.document(document.id), title: document.title) }
         }
-        actions.add("show-list-statistics", enabled: { browser?.listed?.statisticsSubject != nil && model.deck != nil }) {
-            if let browser, let item = browser.listed, let subject = item.statisticsSubject {
+        actions.add("show-list-statistics", enabled: { browser?.listedPage?.statisticsSubject != nil && model.deck != nil }) {
+            if let browser, let item = browser.listedPage, let subject = item.statisticsSubject {
                 StatisticsWindow.show(subject, title: browser.name(of: item))
             }
         }

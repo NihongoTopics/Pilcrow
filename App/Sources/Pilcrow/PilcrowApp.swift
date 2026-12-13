@@ -175,7 +175,7 @@ private struct MenuCommands: Commands {
             // For the list the browser shows, its documents together, as its row's context menu and the
             // More menu have it: named for the list, as Study ▸ Study List is, and as Reminders' Pin List
             // and Mail's Rename Mailbox… name what they are for, beside the document's.
-            let listSubject = browser?.listed?.statisticsSubject
+            let listSubject = browser?.listedPage?.statisticsSubject
             Button("Show List Statistics") { if let listSubject { openWindow.statistics(of: listSubject) } }
                 .disabled(listSubject == nil || model.deck == nil)
             // For the page shown, as the More menu has it: the document's page, or the list's dossier, author

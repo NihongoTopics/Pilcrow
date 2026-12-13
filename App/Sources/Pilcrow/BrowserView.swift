@@ -185,6 +185,7 @@ struct BrowserView: View {
         .task(id: model.day) { await browser.reload() }
         .task(id: browser.listPosition) { await browser.loadList() }
         .task(id: browser.contextKey) { await browser.loadContents() }
+        .task(id: browser.pageSearchKey) { await browser.searchPage() }
         // Asks first, as Music asks before Delete from Library: an uncommon action
         // that can't be undone (Alerts), its button doing what was chosen, with Cancel beside it.
         // For several documents, as Notes asks "Are you sure you want to delete these 3 notes?".
@@ -474,7 +475,7 @@ private struct Preview: ViewModifier {
 /// rows it adds to), and one over the middle column and the preview together,
 /// as Finder's is over its files and its preview pane (Preview). There, what
 /// makes documents comes first, as Mail's New Message does; then, after a
-/// flexible space, More and Preview. How the list is
+/// flexible space, More and Preview, and at the trailing edge the search field (Search). How the list is
 /// shown is chosen in the View menu alone (as Paragraphs … as Websites), as
 /// Music's playlists' views are. Preview, Bookmark Card, Make Missing
 /// Paragraph Cards and Delete from Collection are for people who add them
@@ -492,10 +493,17 @@ private struct Preview: ViewModifier {
 /// sidebar's section, before the sidebar button.
 private struct BrowserToolbar: ViewModifier {
     let model: CollectionModel
-    let browser: BrowserModel
+    @Bindable var browser: BrowserModel
+
+    /// Whether the page is enabled, as the window has it.
+    @Environment(\.isEnabled) private var isEnabled
 
     func body(content: Content) -> some View {
         content.toolbar(id: BrowserView.toolbarID) { items }
+            // Only the search field is dimmed on Tiers: the page and its toolbar items keep the window's state.
+            .environment(\.isEnabled, isEnabled)
+            .modifier(Search(browser: browser))
+            .disabled(!browser.canSearch)
     }
 
     @ToolbarContentBuilder
@@ -531,13 +539,13 @@ private struct BrowserToolbar: ViewModifier {
         ToolbarItem(id: "more") {
             Menu("More", systemImage: "ellipsis") {
                 if let id = browser.pageDocumentID {
-                    DocumentMenuItems(browser: browser, documentIDs: [id])
-                } else if let item = browser.listed {
+                    DocumentMenuItems(browser: browser, documentIDs: [id], page: browser.shownPage)
+                } else if let item = browser.listedPage {
                     ListMenuItems(model: model, browser: browser, item: item, inSidebar: false)
                 }
             }
             .menuIndicator(.hidden)
-            .disabled(browser.pageDocument == nil && !ListMenuItems.apply(to: browser.listed, browser, model))
+            .disabled(browser.pageDocument == nil && !ListMenuItems.apply(to: browser.listedPage, browser, model))
             .help("More")
         }
     }
@@ -590,6 +598,22 @@ private struct BrowserToolbar: ViewModifier {
     }
 }
 
+/// Search: the system's search field, in the toolbar at its trailing edge, as Finder's and Music's are,
+/// where people can move it or take it out (Customize Toolbar lists it as Search). What is typed shows
+/// the page's paragraph cards whose Text has it, as Anki's search finds them (BrowserModel.query), at
+/// once, as Music's search field narrows a playlist; the page's title says so: “blue” in Today. Each
+/// page has its own search, typed over the page itself: a list, or a document's page; on a saved
+/// search's page, its page again. The field is dimmed on Tiers, which lists documents, not paragraph
+/// cards (Search fields: "if search isn't available, consider disabling the field"). Esc, or the
+/// field's clear button, shows the page whole again.
+private struct Search: ViewModifier {
+    @Bindable var browser: BrowserModel
+
+    func body(content: Content) -> some View {
+        content.searchable(text: $browser.query, placement: .toolbar)
+    }
+}
+
 /// The context menu of a title, a paragraph card or a card, and the More
 /// menu of a document's page: the menu bar's commands for the document it
 /// belongs to (Context menus: every item is in the menu bar too, an item that
@@ -612,9 +636,12 @@ private struct BrowserToolbar: ViewModifier {
 /// (their Tier checked if they have one Tier), Study Next, Postpone
 /// Documents, Unbury Cards, Remove from Dossier and Delete from Collection;
 /// not the items for one document, Open Document, Show Statistics and Set Reminder….
+/// In the More menu of a document's page searched, Add to Favorites adds the search.
 private struct DocumentMenuItems: View {
     let browser: BrowserModel
     let documentIDs: [String]
+    /// The page Add to Favorites adds, in place of the documents: a document's page searched.
+    var page: BrowserModel.SidebarItem? = nil
 
     @Environment(\.openWindow) private var openWindow
 
@@ -625,7 +652,9 @@ private struct DocumentMenuItems: View {
             let dossiers = browser.showsDossiers || !browser.dossiers.isEmpty
             if dossiers || browser.showsFavorites {
                 if dossiers { DossierMenuItems(browser: browser, documents: documents) }
-                if browser.showsFavorites { FavoriteButton(browser: browser, items: documents.map { .document($0.id) }) }
+                if browser.showsFavorites {
+                    FavoriteButton(browser: browser, items: page.map { [$0] } ?? documents.map { .document($0.id) })
+                }
                 Divider()
             }
             if documents.count == 1, let document = documents.first {
@@ -967,7 +996,7 @@ private struct DocumentPane: View {
         NavigationStack(path: $browser.path) {
             Group {
                 // A document chosen in Favorites has its page in place of the sidebar's list.
-                if browser.selection?.document != nil {
+                if browser.sidebarPage?.document != nil {
                     shownDocumentPage
                 } else {
                     listPage(shows: browser.listedPosition.depth == 0)
@@ -1027,6 +1056,10 @@ private struct DocumentPane: View {
                 errorView(error)
             } else if browser.loading {
                 ProgressView()
+            } else if shows, browser.listFindsNothing {
+                // Under the header, over where the rows would be, as Music's search shows No Results.
+                ContentUnavailableView.search(text: browser.listedPosition.query)
+                    .padding(.top, ListHeader.height)
             }
         }
         .modifier(toolbar)
@@ -1063,16 +1096,21 @@ private struct DocumentPane: View {
             if let document = browser.pageDocument {
                 let contents = browser.pageContents
                 ListHeader(
-                    height: ListHeader.documentHeight, title: document.title,
+                    height: ListHeader.documentHeight, title: browser.pageTitle,
                     subtitle: [document.subject, document.classification].compactMap(\.self),
                     leeches: browser.pageLeeches, loading: contents == nil, imageDocument: document, action: { browser.pageParagraphSelection = [] },
-                    study: StudyButton(browser: browser, list: .document(document.id), study: study))
+                    study: StudyButton(
+                        browser: browser, list: browser.studyTarget(of: browser.shownDocumentPage ?? .document(document.id)),
+                        study: study))
                 .movesFocus(focus, to: .list)
                 if contents != nil {
                     paragraphTable(
                         browser.pageRows, selection: $browser.pageParagraphSelection, sortOrder: $browser.pageSort,
                         columns: $pageColumns)
                     .id(browser.pageTableID)
+                    .overlay {
+                        if browser.pageFindsNothing { ContentUnavailableView.search(text: browser.pageQuery) }
+                    }
                 } else {
                     ProgressView()
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1091,7 +1129,7 @@ private struct DocumentPane: View {
             let nameField = titleNameField
             ListHeader(
                 title: browser.listTitle, nameField: nameField, imageDocument: browser.listDocument,
-                study: StudyButton(browser: browser, list: .list(browser.listed ?? .today), study: study))
+                study: StudyButton(browser: browser, list: browser.studyTarget(of: browser.listedPage ?? .today), study: study))
             .movesFocus(focus, to: .list, unless: nameField != nil)
             if browser.listView == .paragraphs {
                 paragraphTable(

@@ -239,6 +239,30 @@ check(bookmarks.cards.count == 3 && p1Marked.cards.filter(bookmarks.contains).co
 let bookmarkedList = try store.list(of: listed, onlyTheirCards: true).bookmarked(bookmarks)
 check(Set(bookmarkedList.paragraphs.map(\.anchor)) == ["p1", "p2"] && bookmarkedList.cards.count == 3
     && bookmarkedList.numbers[bookmarkedList.paragraphs[0].id] != nil, "Bookmarks lists p1 and p2, for the bookmarked cards")
+// Search: the paragraph cards whose Text has the text, its case ignored, a quote or a backslash
+// taken as it is; another document's, a cloze's and the DocId's don't count.
+let searched = try store.importDocument(
+    html: "<div data-ir=\"p1\"><p>The Blue sky.</p></div><div data-ir=\"p2\"><p>Say \"hi\" \\ there.</p></div>",
+    paragraphs: [("p1", "<p>The Blue sky.</p>"), ("p2", "<p>Say \"hi\" \\ there.</p>")], source: "", deckID: 1)
+let searchedList = try store.list(of: store.documents().filter { $0.id == searched }, onlyTheirCards: true)
+func found(_ text: String, inDocument: String? = searched) throws -> [String] {
+    let notes = try store.paragraphNotes(withText: text, inDocument: inDocument)
+    return searchedList.filtered(toNotes: notes).paragraphs.map(\.anchor).sorted()
+}
+check(try found("blue") == ["p1"] && found("BLUE SKY") == ["p1"] && found("sky blue") == [], "a search finds the text as one, in any case")
+check(try found("\"hi\"") == ["p2"] && found("\\ there") == ["p2"] && found("p1") == [], "quotes and backslashes are text; AnchorId isn't searched")
+check(try found(String(searched.prefix(6))) == [] && found("reading", inDocument: nil) == [], "DocId isn't searched; other documents' cards aren't in the list")
+check(try store.paragraphNotes(withText: "Reading", inDocument: searched).isEmpty
+    && !store.paragraphNotes(withText: "Reading").isEmpty, "a document's search finds only its paragraph cards")
+let filteredList = searchedList.filtered(toNotes: try store.paragraphNotes(withText: "blue"))
+check(filteredList.cards.allSatisfy { $0.card.paragraph == "p1" } && !filteredList.cards.isEmpty
+    && filteredList.numbers[filteredList.paragraphs[0].id] == 1, "a filtered list keeps its paragraph cards' cards and numbers")
+let favoritesBefore = try store.favorites()
+let elsewhere = IRFavorite.search(IRSearch(query: "blue", scope: .collection))
+try store.save(favoritesBefore + [.document(searched), .search(IRSearch(query: "blue", scope: .favorite(.document(searched)))), elsewhere])
+try store.deleteDocument(searched)
+check(try store.favorites() == favoritesBefore + [elsewhere], "deleting a document takes it and its searches out of Favorites")
+try store.save(favoritesBefore)
 // Saving the paragraph keeps its bookmark (the note is updated, not made anew).
 let p2Text = try texts(docID)["p2"]!
 for text in [p2Text + "<p>More.</p>", p2Text] {

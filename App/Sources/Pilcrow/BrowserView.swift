@@ -989,23 +989,22 @@ private struct SeveralInfoSheet: View {
 /// Get Info for a search: its name, and its query, the search Anki makes of it as Anki's browser shows it, as text
 /// that can be selected and copied but not changed, to search for the same paragraph cards in Anki. SwiftUI
 /// has no text field that can't be edited: one given a constant still takes what is typed (macOS 27).
-/// Nothing in the sheet is edited, so it has Done alone.
+/// Nothing in the sheet is edited, so it has Done alone. A grouped form, as System Settings shows a
+/// value that can't be changed: the search's name heads its group, and Query and its value share
+/// the group's row, as About's Serial Number does. A sheet shows no navigation title (macOS 27).
 private struct SearchInfoSheet: View {
     let info: BrowserModel.SearchInfo
     let done: () -> Void
 
     var body: some View {
         Form {
-            Section {
+            Section(info.name) {
                 LabeledContent("Query") {
                     Text(info.search).textSelection(.enabled)
                 }
-            } header: {
-                Text(info.name).font(.headline)
             }
         }
-        .frame(minWidth: 420)
-        .padding(20)
+        .formStyle(.grouped)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button("Done", action: done)

@@ -212,8 +212,9 @@ final class BrowserModel {
     var infoDraft: DocumentInfoDraft?
     /// The pages opened over the sidebar's list, the last one shown: a document's, opened from a
     /// list's documents or a Tier; an author's, a classification's, a subject's, a type's or a
-    /// website's, opened from a list shown as those. Each page starts with nothing selected, and
-    /// going back gives the page under it what was selected there.
+    /// website's, opened from a list shown as those; and a search's, opened by typing in the search
+    /// field. Each page starts with nothing selected, and going back gives the page under it what
+    /// was selected there.
     var path: [Page] = [] {
         didSet {
             guard path != oldValue else { return }
@@ -229,14 +230,32 @@ final class BrowserModel {
 
     /// A page opened over a list. A document's has its title, its info and its paragraph cards; an
     /// author's and the like is the list its row in Favorites has, shown the way chosen for it there,
-    /// as Finder opens a folder in the window, and the folder in its sidebar alike.
-    enum Page: Hashable {
+    /// as Finder opens a folder in the window, and the folder in its sidebar alike. A search's is the
+    /// page under it, a list or a document's page, with only the paragraph cards its query finds
+    /// (queries), as Finder's search goes to a window of results that Back leaves.
+    indirect enum Page: Hashable {
         case document(String)
         case list(SidebarItem)
+        case search(Page)
 
         var item: SidebarItem? {
             if case .list(let item) = self { item } else { nil }
         }
+    }
+
+    /// The pages from the sidebar's up, the last one shown, each search as the page it searches.
+    private var pages: [Page?] {
+        var pages = [sidebarPage.map { $0.document.map(Page.document) ?? .list($0) }]
+        for page in path {
+            if case .search(let searched) = page { pages.append(searched) } else { pages.append(page) }
+        }
+        return pages
+    }
+    /// Whether the page shown is a search: one opened by typing, or a saved search chosen in Favorites.
+    private var showsSearch: Bool {
+        if case .search = path.last { return true }
+        if path.isEmpty, case .search = selection { return true }
+        return false
     }
 
     /// Where a list is shown: its row, and its depth in the path, 0 for the sidebar's and one more than
@@ -252,16 +271,25 @@ final class BrowserModel {
         func isPlace(of other: ListPosition) -> Bool { item == other.item && depth == other.depth }
     }
 
-    /// What is typed in the search field on each page, by its depth in the path: 0 for the sidebar's
-    /// list or document, one more for each page over it. A search is typed over the page shown, and
-    /// is the page's own: another page has its own, and going back to the page gives it back, as
-    /// Finder's Back gives back a search. A saved search's page has its query to begin with.
+    /// The query of each search's page, by its depth in the path: 0 for a saved search chosen in
+    /// Favorites, one more for each page over the sidebar's.
     private var queries: [Int: String] = [:]
 
-    /// The search field's text, for the page shown.
+    /// The search field's text: the query of the search's page shown, empty on any other page.
+    /// Typing on another page opens a search's page over it, which typing goes on searching; the field
+    /// emptied there, with Esc or its clear button, goes back to the page searched, as Back does.
+    /// A saved search's page stays, showing its page whole.
     var query: String {
         get { queries[path.count] ?? "" }
-        set { queries[path.count] = newValue }
+        set {
+            if showsSearch {
+                queries[path.count] = newValue
+                if newValue.isEmpty, !path.isEmpty { path.removeLast() }
+            } else if !newValue.trimmed.isEmpty, let shown = pages.last ?? nil {
+                queries[path.count + 1] = newValue
+                path.append(.search(shown))
+            }
+        }
     }
 
     /// What a page's search searches for: its text, without the spaces around it.
@@ -275,10 +303,14 @@ final class BrowserModel {
     /// follows, given back as it was held (giveBackHeldList) or read (loadList).
     /// A document chosen in Favorites has its page in place of a list, so no list is shown under it.
     var listPosition: ListPosition {
-        guard let index = path.lastIndex(where: { $0.item != nil }) else {
-            return ListPosition(item: sidebarPage?.document == nil ? sidebarPage : nil, query: searched(0))
-        }
-        return ListPosition(item: path[index].item, depth: index + 1, query: searched(index + 1))
+        let pages = pages
+        guard let depth = pages.lastIndex(where: { $0?.item != nil }) else { return ListPosition() }
+        return ListPosition(item: pages[depth]?.item, depth: depth, query: searched(depth))
+    }
+    /// The page in the path whose view shows the list; none for the sidebar's list.
+    var listedPathPage: Page? {
+        let depth = listedPosition.depth
+        return depth > 0 && depth <= path.count ? path[depth - 1] : nil
     }
     /// Each list a list page is opened over, as it was shown, by its depth: given back at once on going
     /// back, as the page under another stays as it was in App Store and Finder, and read again after if
@@ -403,8 +435,7 @@ final class BrowserModel {
     var listParagraph: IRListParagraph? { list?.paragraph(id: listParagraphID) }
     /// The document whose page is shown: over the list, or in place of one, chosen in Favorites.
     var pageDocumentID: String? {
-        if case .document(let id) = path.last { return id }
-        return path.isEmpty ? sidebarPage?.document : nil
+        if case .document(let id) = pages.last { id } else { nil }
     }
     /// What the document's page shown is searched for; empty while it isn't.
     var pageQuery: String { pageDocumentID == nil ? "" : searched(path.count) }
@@ -915,6 +946,7 @@ final class BrowserModel {
         case .document(let id): documents.contains { $0.id == id }
         case .list(.info(let field, let name)): documents.contains { $0.values(of: field).contains(name) }
         case .list: true
+        case .search(let page): exists(page)
         }
     }
 
@@ -1535,7 +1567,9 @@ final class BrowserModel {
         showNext(after: ids)
         dossiers[index].documents.removeAll { ids.contains($0) }
         saveDossiers()
-        if let id = pageDocumentID, ids.contains(id) { path.removeLast() }
+        if let id = pageDocumentID, ids.contains(id), let page = path.firstIndex(of: .document(id)) {
+            path.removeSubrange(page...)
+        }
         await loadList()
     }
 

@@ -151,6 +151,10 @@ struct BrowserView: View {
             // own column headers, below the page's header.
             .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         }
+        // On the split view, not on each page: the field stays, with the keyboard in it, as typing opens a
+        // search's page. On a page, each page pushed brings a field of its own, and the keys typed after the
+        // first go nowhere; on the middle column's navigation stack, the toolbar has no field (macOS 27).
+        .modifier(Search(browser: browser))
         .modifier(Preview(browser: browser, focus: $focus))
         // The keyboard leaves the cards as the preview they are in is hidden.
         .onChange(of: browser.showsPreview) {
@@ -499,15 +503,8 @@ private struct BrowserToolbar: ViewModifier {
     let model: CollectionModel
     @Bindable var browser: BrowserModel
 
-    /// Whether the page is enabled, as the window has it.
-    @Environment(\.isEnabled) private var isEnabled
-
     func body(content: Content) -> some View {
         content.toolbar(id: BrowserView.toolbarID) { items }
-            // Only the search field is dimmed on Tiers: the page and its toolbar items keep the window's state.
-            .environment(\.isEnabled, isEnabled)
-            .modifier(Search(browser: browser))
-            .disabled(!browser.canSearch)
     }
 
     @ToolbarContentBuilder
@@ -605,16 +602,23 @@ private struct BrowserToolbar: ViewModifier {
 /// Search: the system's search field, in the toolbar at its trailing edge, as Finder's and Music's are,
 /// where people can move it or take it out (Customize Toolbar lists it as Search). What is typed shows
 /// the page's paragraph cards whose Text has it, as Anki's search finds them (BrowserModel.query), at
-/// once, as Music's search field narrows a playlist; the page's title says so: “blue” in Today. Each
-/// page has its own search, typed over the page itself: a list, or a document's page; on a saved
-/// search's page, its page again. The field is dimmed on Tiers, which lists documents, not paragraph
-/// cards (Search fields: "if search isn't available, consider disabling the field"). Esc, or the
-/// field's clear button, shows the page whole again.
+/// once, as Music's search field narrows a playlist; the page's title says so: “blue” in Today. Typing
+/// on a list or a document's page opens a search's page over it, with Back, as Finder's search does;
+/// on a saved search's page, it searches that page again. The field is dimmed on Tiers, which lists
+/// documents, not paragraph cards (Search fields: "if search isn't available, consider disabling the
+/// field"). Esc, or the field's clear button, goes back to the page whole (BrowserModel.query).
 private struct Search: ViewModifier {
     @Bindable var browser: BrowserModel
 
+    /// Whether the pages are enabled, as the window has it.
+    @Environment(\.isEnabled) private var isEnabled
+
     func body(content: Content) -> some View {
-        content.searchable(text: $browser.query, placement: .toolbar)
+        content
+            // Only the search field is dimmed on Tiers: the pages keep the window's state.
+            .environment(\.isEnabled, isEnabled)
+            .searchable(text: $browser.query, placement: .toolbar)
+            .disabled(!browser.canSearch)
     }
 }
 
@@ -968,8 +972,9 @@ extension UTType {
 /// list's default sort, ParagraphRow.defaultSort), as the View menu chooses. Or Tiers: its title, as Today has it but with
 /// no image, and every document under its Tier.
 /// A document's page is opened over either, and an author's, a classification's, a subject's, a
-/// type's or a website's over a list shown as those, in a navigation stack in the column
-/// (NavigationStack), whose back button in the toolbar goes back to the list as it was left.
+/// type's or a website's over a list shown as those, and a search's over a list or a document's page,
+/// in a navigation stack in the column (NavigationStack), whose back button in the toolbar goes back
+/// to the page as it was left.
 private struct DocumentPane: View {
     @Bindable var browser: BrowserModel
     var focus: FocusState<BrowserView.Pane?>.Binding
@@ -1008,10 +1013,10 @@ private struct DocumentPane: View {
             }
             .navigationDestination(for: BrowserModel.Page.self) { page in
                 switch page {
-                case .document:
+                case .document, .search(.document):
                     shownDocumentPage
-                case .list(let item):
-                    listPage(shows: browser.listedPosition.depth > 0 && browser.listed == item)
+                case .list, .search:
+                    listPage(shows: browser.listedPathPage == page)
                 }
             }
         }

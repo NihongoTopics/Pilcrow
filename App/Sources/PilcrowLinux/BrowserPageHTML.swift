@@ -5,13 +5,15 @@ enum BrowserPageHTML {
 <html><head><meta charset="utf-8">
 <style>
 :root {
-  --fg: #1e1e1e; --dim: rgba(0,0,0,.55); --bg: #ffffff; --line: rgba(0,0,0,.09); --head: #fafafa;
-  --sel: #3584e4; --selfg: #ffffff; --selblur: rgba(0,0,0,.1); --hover: rgba(0,0,0,.04); --stripe: rgba(0,0,0,.025);
-  --menu: #ffffff; --shadow: 0 2px 8px rgba(0,0,0,.25);
+  /* libadwaita's colors for a view, its rows and its popovers (light, then dark); the accent comes
+     from the desktop through Theme.swift's --pl-accent. */
+  --fg: rgba(0,0,0,.8); --dim: rgba(0,0,0,.55); --bg: #ffffff; --line: rgba(0,0,0,.15);
+  --accent: var(--pl-accent, #3584e4); --menu: #ffffff;
+  --shadow: 0 1px 5px 1px rgba(0,0,0,.09), 0 2px 14px 3px rgba(0,0,0,.05), 0 0 0 1px rgba(0,0,0,.05);
 }
 @media (prefers-color-scheme: dark) {
-  :root { --fg: #ffffff; --dim: rgba(255,255,255,.55); --bg: #1e1e1e; --line: rgba(255,255,255,.1); --head: #242424;
-    --selblur: rgba(255,255,255,.12); --hover: rgba(255,255,255,.05); --stripe: rgba(255,255,255,.03); --menu: #383838; }
+  :root { --fg: #ffffff; --dim: rgba(255,255,255,.55); --bg: #1e1e1e; --line: rgba(255,255,255,.15); --menu: #383838;
+    --shadow: 0 1px 5px 1px rgba(0,0,0,.25), 0 2px 14px 3px rgba(0,0,0,.15), 0 0 0 1px rgba(0,0,0,.5); }
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg);
@@ -24,13 +26,16 @@ header.hidden { display: none; }
 h1 { margin: 0; font-size: 20pt; font-weight: 700; line-height: 1.15; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 h1.clickable:hover { opacity: .8; }
 #subtitle { color: var(--dim); margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-button { font: inherit; color: var(--fg); background: var(--hover); border: none; border-radius: 6px; padding: 5px 12px;
-  background: rgba(127,127,127,.15); }
-button:hover:not(:disabled) { background: rgba(127,127,127,.25); }
-button:disabled { opacity: .45; }
+/* Adwaita's buttons; Study and its menu are a split button. */
+button { font: inherit; font-weight: 700; color: var(--fg); border: none; border-radius: 6px; padding: 5px 10px; min-height: 34px;
+  background: color-mix(in srgb, currentColor 10%, transparent); }
+button:hover:not(:disabled) { background: color-mix(in srgb, currentColor 15%, transparent); }
+button:active:not(:disabled) { background: color-mix(in srgb, currentColor 30%, transparent); }
+button:disabled { opacity: .5; }
+button:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 50%, transparent); outline-offset: -2px; }
 .split { display: flex; gap: 1px; flex: none; }
 .split button:first-child:not(:last-child) { border-radius: 6px 0 0 6px; }
-.split button.more { border-radius: 0 6px 6px 0; padding: 5px 7px; }
+.split button.more { border-radius: 0 6px 6px 0; padding: 5px 8px; }
 .leech { color: var(--dim); font-size: .8em; vertical-align: .1em; margin-right: 4px; }
 #chartbox { flex: none; padding: 0 16px 6px; max-height: 45%; overflow: auto; }
 #chartline { color: var(--dim); margin: 0 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
@@ -41,17 +46,17 @@ button:disabled { opacity: .45; }
 .row { display: contents; }
 .cell { padding: 3px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; height: 24px; line-height: 18px; }
 .cell.num { text-align: right; font-variant-numeric: tabular-nums; }
-.hcell { position: sticky; top: 0; background: var(--head); border-bottom: 1px solid var(--line); z-index: 1;
-  padding: 4px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; color: var(--dim); }
-.hcell.sortable:hover { color: var(--fg); }
+/* As a GtkColumnView's header: small bold labels, faint until hovered. */
+.hcell { position: sticky; top: 0; background: var(--bg); border-bottom: 1px solid var(--line); z-index: 1;
+  padding: 3px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 700; font-size: 9pt;
+  color: color-mix(in srgb, var(--fg) 50%, transparent); }
+.hcell.sortable:hover { color: color-mix(in srgb, var(--fg) 85%, transparent); }
 .hcell.sorted { color: var(--fg); }
 .hcell.num { text-align: right; }
 .hcell .resize { position: absolute; right: 0; top: 0; bottom: 0; width: 6px; cursor: col-resize; }
-.row:nth-child(even) > .cell { background: var(--stripe); }
-.row.selected > .cell { background: var(--selblur); }
-body.focused .row.selected > .cell { background: var(--sel); color: var(--selfg); }
+/* Selected rows as libadwaita selects a list's rows: a tint of the accent, the text unchanged. */
+.row.selected > .cell { background: color-mix(in srgb, var(--accent) 25%, transparent); }
 .row.dim > .cell { color: var(--dim); }
-body.focused .row.selected.dim > .cell { color: var(--selfg); opacity: .85; }
 .cell.dimcell { color: var(--dim); }
 .section { grid-column: 1 / -1; display: flex; justify-content: space-between; padding: 10px 6px 4px; font-weight: 700;
   border-bottom: 1px solid var(--line); }
@@ -64,12 +69,14 @@ body.focused .row.selected.dim > .cell { color: var(--selfg); opacity: .85; }
 .spinner { width: 24px; height: 24px; border: 3px solid var(--line); border-top-color: var(--dim); border-radius: 50%;
   animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
-.menu { position: fixed; background: var(--menu); box-shadow: var(--shadow); border-radius: 8px; padding: 6px; z-index: 10; min-width: 160px; }
-.menu div { padding: 5px 10px; border-radius: 5px; white-space: nowrap; }
-.menu div:hover:not(.off) { background: rgba(127,127,127,.2); }
-.menu div.off { opacity: .45; }
-.menu label { display: flex; gap: 8px; align-items: center; padding: 4px 8px; border-radius: 5px; }
-.menu label:hover { background: rgba(127,127,127,.2); }
+/* As a GTK popover menu. */
+.menu { position: fixed; background: var(--menu); box-shadow: var(--shadow); border-radius: 12px; padding: 6px; z-index: 10; min-width: 160px; }
+.menu div { padding: 0 12px; min-height: 32px; line-height: 32px; border-radius: 6px; white-space: nowrap; }
+.menu div:hover:not(.off) { background: color-mix(in srgb, currentColor 10%, transparent); }
+.menu div.off { opacity: .5; }
+.menu label { display: flex; gap: 8px; align-items: center; padding: 0 12px; min-height: 32px; border-radius: 6px; }
+.menu label:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
+.menu input[type=checkbox] { accent-color: var(--accent); }
 </style></head>
 <body class="focused">
 <div id="app">
@@ -134,7 +141,7 @@ const app = {
     if (h.study) {
       const s = h.study;
       const main = document.createElement("button");
-      main.textContent = "▶ " + s.title;
+      main.textContent = s.title;
       main.title = "Study " + s.title;
       main.disabled = !s.enabled;
       main.onclick = () => post({type: "study", choice: s.choice});

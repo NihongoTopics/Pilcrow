@@ -3,11 +3,15 @@
 This is a first build of Pilcrow for Linux. Please try it on a **copy** of your
 collection, never on the one your Mac uses, until you trust it.
 
+Version 0.3 for Linux is built from Pilcrow 0.3 for the Mac. Its windows follow
+GNOME's style (libadwaita): light or dark as the desktop is set, and the lists,
+statistics and help pages take the same accent color as the buttons.
+
 There are two downloads; pick the one for your computer's processor:
 
-- `pilcrow-0.2-linux-aarch64.tar.gz`: 64-bit ARM, for a Linux virtual machine on
+- `pilcrow-0.3-linux-aarch64.tar.gz`: 64-bit ARM, for a Linux virtual machine on
   an Apple silicon Mac, or an ARM computer.
-- `pilcrow-0.2-linux-x86_64.tar.gz`: Intel or AMD processors.
+- `pilcrow-0.3-linux-x86_64.tar.gz`: Intel or AMD processors.
 
 `uname -m` in a terminal tells which one you have (`aarch64` or `x86_64`).
 
@@ -35,8 +39,8 @@ the lists use.
 
 ```
 cd ~/Downloads
-tar xzf pilcrow-0.2-linux-aarch64.tar.gz
-cd pilcrow-0.2-linux-aarch64
+tar xzf pilcrow-0.3-linux-aarch64.tar.gz
+cd pilcrow-0.3-linux-aarch64
 ```
 
 (Use the x86_64 file name on an Intel or AMD computer.)

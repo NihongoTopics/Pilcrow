@@ -38,15 +38,18 @@ final class PreviewPane {
         cardStatus = Gtk.label("", classes: ["dim-label"], xalign: 1)
         let cardHeader = Gtk.box(GTK_ORIENTATION_HORIZONTAL, spacing: 8, [cardKind, cardStatus])
         Gtk.setMargins(cardHeader, horizontal: 20, vertical: 10)
-        let overlay = gtk_overlay_new()!
-        gtk_overlay_set_child(pl_overlay(overlay), cardPage.widget)
         gtk_widget_set_vexpand(cardPage.widget, 1)
-        let flip = Gtk.button("Flip", classes: ["pill", "osd"])
+        // Flip sits in a toolbar under the card (libadwaita's bottom bar), not over the text.
+        let flip = Gtk.button("Flip")
+        let flipBar = Gtk.box(GTK_ORIENTATION_HORIZONTAL, spacing: 0, [flip], classes: ["toolbar"])
         gtk_widget_set_halign(flip, GTK_ALIGN_CENTER)
-        gtk_widget_set_valign(flip, GTK_ALIGN_END)
-        gtk_widget_set_margin_bottom(flip, 16)
-        gtk_overlay_add_overlay(pl_overlay(overlay), flip)
-        let card = Gtk.box(GTK_ORIENTATION_VERTICAL, spacing: 0, [cardHeader, overlay])
+        gtk_widget_set_hexpand(flip, 1)
+        let cardView = adw_toolbar_view_new()!
+        adw_toolbar_view_add_top_bar(pl_toolbarview(cardView), cardHeader)
+        adw_toolbar_view_set_content(pl_toolbarview(cardView), cardPage.widget)
+        adw_toolbar_view_add_bottom_bar(pl_toolbarview(cardView), flipBar)
+        adw_toolbar_view_set_bottom_bar_style(pl_toolbarview(cardView), ADW_TOOLBAR_RAISED_BORDER)
+        let card = cardView
 
         status = adw_status_page_new()
         gtk_widget_add_css_class(status, "compact")

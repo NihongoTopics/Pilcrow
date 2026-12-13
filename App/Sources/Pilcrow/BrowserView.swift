@@ -1081,17 +1081,18 @@ private struct DocumentPane: View {
                 }
             }
         }
-        // The list opened or gone back to has the keyboard if the list left
-        // behind had it, as Finder's files do after Back. SwiftUI still has
-        // the middle column focused, in the list that is gone, so the focus
-        // is cleared and given again.
         // A column header clicked (BrowserModel.titleSort).
         .onChange(of: browser.titleSort) { browser.sortRows() }
         .onChange(of: browser.infoSort) { browser.sortRows() }
         .onChange(of: browser.paragraphSort) { browser.paragraphSortChanged() }
         .onChange(of: browser.pageSort) { browser.pageSortChanged() }
-        .onChange(of: browser.path) { keepFocus() }
-        // So does a table made anew for another list, a new sort or another view.
+        // A table made anew for another list, a new sort or another view has the keyboard if the
+        // one it replaced had it. SwiftUI still has the middle column focused, in the table that
+        // is gone, so the focus is cleared and given again. Not on opening a page or going back:
+        // the new page's table comes in with the navigation stack's animation, and focus given
+        // before it is there goes to nothing while saying the list has it, so the next click in
+        // the list didn't take the keyboard (macOS 27). A page opened or gone back to takes it
+        // when clicked.
         .onChange(of: browser.paragraphTableID) { keepFocus() }
         .onChange(of: browser.listView) { keepFocus() }
         .onChange(of: browser.pageTableID) { keepFocus() }

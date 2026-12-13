@@ -137,12 +137,12 @@ struct BrowserView: View {
                 }
             }
             // 200 points to begin with, Finder's (TSidebarViewController's
-            // defaultSidebarWidth), with the system's own minimum and maximum.
-            // The minimum leaves room for the sidebar button in the toolbar,
-            // which stays at its leading edge while the sidebar is hidden
-            // (Toolbars: the leading edge's items are always available); with
-            // Finder's 118 points the button went into the overflow menu.
-            .navigationSplitViewColumnWidth(ideal: 200)
+            // defaultSidebarWidth), and at most 220, with the system's own
+            // minimum. The minimum leaves room for the sidebar button in the
+            // toolbar, which stays at its leading edge while the sidebar is
+            // hidden (Toolbars: the leading edge's items are always available);
+            // with Finder's 118 points the button went into the overflow menu.
+            .navigationSplitViewColumnWidth(ideal: 200, max: 220)
         } detail: {
             DocumentPane(browser: browser, focus: $focus, study: study, toolbar: BrowserToolbar(model: model, browser: browser))
             // No bar behind the toolbar: a page's header picture goes up under it, as an

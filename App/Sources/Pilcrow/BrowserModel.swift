@@ -666,6 +666,11 @@ final class BrowserModel {
     func search(of item: SidebarItem) -> IRSearch? {
         if case .dossier(let id) = item { dossiers.first { $0.id == id }?.search } else { nil }
     }
+    /// Whether a page is a search made in a Smart Dossier, which isn't kept: neither Add to Favorites nor
+    /// Save as a Smart Dossier applies to it.
+    private func searchesSmartDossier(_ page: SidebarItem?) -> Bool {
+        if case .search(_, let searched) = page { search(of: searched) != nil } else { false }
+    }
     /// A row's symbol: a Smart Dossier's folder with a gear, or the item's (SidebarItem.symbol).
     func symbol(of item: SidebarItem) -> String {
         search(of: item) == nil ? item.symbol : "folder.badge.gearshape"
@@ -1585,9 +1590,10 @@ final class BrowserModel {
         startRenaming(dossier.id, inSidebar: inSidebar)
     }
 
-    /// Whether Save as a Smart Dossier applies: the page is a search, and the sidebar shows Dossiers.
+    /// Whether Save as a Smart Dossier applies: the page is a search, not made in a Smart Dossier, and the
+    /// sidebar shows Dossiers.
     func canSaveAsSmartDossier(_ page: SidebarItem?) -> Bool {
-        if case .search = page { showsDossiers } else { false }
+        if case .search = page { showsDossiers && !searchesSmartDossier(page) } else { false }
     }
 
     /// Save as a Smart Dossier: a dossier of the documents the search finds, searched again each time it is
@@ -1747,6 +1753,13 @@ final class BrowserModel {
     func areFavorites(_ items: [SidebarItem]) -> Bool {
         let chosen = items.compactMap(\.favorite)
         return !chosen.isEmpty && chosen.allSatisfy(favorites.contains)
+    }
+
+    /// Whether Add to Favorites, or Remove from Favorites, applies to a page: it can be one, but for a search
+    /// made in a Smart Dossier, which can only be removed, and the sidebar shows Favorites.
+    func canToggleFavorite(_ page: SidebarItem?) -> Bool {
+        guard showsFavorites, let page, page.favorite != nil else { return false }
+        return isFavorite(page) || !searchesSmartDossier(page)
     }
 
     /// The page shown, for File ▸ Add to Favorites and the More menu: the document's page, else the list's

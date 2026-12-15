@@ -182,7 +182,7 @@ private struct MenuCommands: Commands {
             // or the like (BrowserModel.shownPage); dimmed for the other lists and while Favorites is hidden.
             let page = browser?.shownPage
             FavoriteButton(browser: browser, items: page.map { [$0] } ?? [])
-                .disabled(page == nil || browser?.showsFavorites != true)
+                .disabled(browser?.canToggleFavorite(page) != true)
             // For the search's page shown, below Add to Favorites, as the More menu has it.
             SmartDossierButton(browser: browser, page: page)
                 .disabled(browser?.canSaveAsSmartDossier(page) != true)

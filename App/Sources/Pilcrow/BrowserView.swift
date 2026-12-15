@@ -538,7 +538,7 @@ private struct BrowserToolbar: ViewModifier {
         ToolbarItem(id: "favorite") {
             let page = browser.shownPage
             FavoriteButton(browser: browser, items: page.map { [$0] } ?? [], inToolbar: true)
-                .disabled(page == nil || !browser.showsFavorites)
+                .disabled(!browser.canToggleFavorite(page))
         }
         .defaultCustomization(.hidden)
     }
@@ -560,7 +560,8 @@ private struct BrowserToolbar: ViewModifier {
     /// additional actions"): on a document's page, the items of its title's
     /// context menu; on a list, those of its row in the sidebar. Only what
     /// applies there, as a context menu has it; dimmed where nothing does
-    /// (Recently Studied, Bookmarks, Tiers), as the toolbar's items are. A
+    /// (Recently Studied, Bookmarks, Tiers, a search made in a Smart Dossier),
+    /// as the toolbar's items are. A
     /// space after what makes documents, with the search field at the trailing
     /// edge; as the ellipsis alone, as Music's, with no arrow.
     private var more: some CustomizableToolbarContent {
@@ -755,7 +756,7 @@ private struct ListMenuItems: View {
     static func apply(to item: BrowserModel.SidebarItem?, _ browser: BrowserModel, _ model: CollectionModel) -> Bool {
         if case .dossier = item { return true }
         if browser.canSaveAsSmartDossier(item) { return true }
-        return model.deck != nil && item?.statisticsSubject != nil || browser.showsFavorites && item?.favorite != nil
+        return model.deck != nil && item?.statisticsSubject != nil || browser.canToggleFavorite(item)
     }
 
     var body: some View {
@@ -769,7 +770,7 @@ private struct ListMenuItems: View {
                 Button("Show List Statistics") { openWindow.statistics(of: subject) }
             }
         }
-        if browser.showsFavorites, item.favorite != nil {
+        if browser.canToggleFavorite(item) {
             FavoriteButton(browser: browser, items: [item])
         }
         if browser.canSaveAsSmartDossier(item) { SmartDossierButton(browser: browser, page: item) }
@@ -829,7 +830,7 @@ struct DossierMenuItems: View {
 
 /// Save as a Smart Dossier, for a search's page (File, More) or a saved search in Favorites: a dossier of
 /// the documents the search finds. Left out of the context menus and the More menu, and dimmed in File,
-/// for any other page and while Settings ▸ Sidebar hides Dossiers.
+/// where it doesn't apply (BrowserModel.canSaveAsSmartDossier).
 struct SmartDossierButton: View {
     let browser: BrowserModel?
     let page: BrowserModel.SidebarItem?
@@ -844,7 +845,8 @@ struct SmartDossierButton: View {
 /// those all in Favorites, a label that changes as Bookmark Card's does (Menus, Toggled items).
 /// Mail's sidebar has Add to Favorites and Remove from Favorites for its mailboxes (Mail Help,
 /// "Use favorite mailboxes"; its context menu, macOS 27). Left out of the context menus and the
-/// More menu while Settings ▸ Sidebar hides Favorites, where what it adds would be out of sight.
+/// More menu while Settings ▸ Sidebar hides Favorites, where what it adds would be out of sight. So
+/// is a search made in a Smart Dossier, unless it is there to be removed (BrowserModel.canToggleFavorite).
 struct FavoriteButton: View {
     let browser: BrowserModel?
     let items: [BrowserModel.SidebarItem]

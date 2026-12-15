@@ -198,6 +198,7 @@ extension BrowserModel {
             case .recentlyStudied: [KeyPathComparator(\.lastStudiedValue, order: .reverse)]
             case .today, .bookmarks, .reminders, .dossier, .collection, .info, .document: [sortColumns["created"]!]
             case .tiers: []
+            case .search(_, let scope): defaultSort(of: scope)
             }
         }
     }
@@ -205,8 +206,8 @@ extension BrowserModel {
     /// The sidebar's rows: Today, Recently Studied (the paragraph cards of the
     /// cards studied last), Bookmarks (the paragraph cards with a
     /// bookmark), Reminders (the documents with a reminder), Collection (every document) and Tiers at the top,
-    /// the favorites under Favorites (dossiers, documents, and authors, subjects, classifications, websites
-    /// and types, IRInfoField), and the dossiers under Dossiers.
+    /// the favorites under Favorites (dossiers, documents, authors, subjects, classifications, websites
+    /// and types, IRInfoField, and searches), and the dossiers under Dossiers.
     enum SidebarItem: Hashable {
         case today
         case recentlyStudied
@@ -220,12 +221,41 @@ extension BrowserModel {
         case document(String)
         case collection
         case tiers
+        /// A search's query in a page, which shows the page's paragraph cards whose Text has it
+        /// (IRSearch): a favorite's row in the sidebar, and a page searched. The page is never Tiers
+        /// or another search, as a search is typed over the page it was made in.
+        indirect case search(String, SidebarItem)
 
         init(_ favorite: IRFavorite) {
             switch favorite {
             case .dossier(let id): self = .dossier(id)
             case .document(let id): self = .document(id)
             case .info(let field, let name): self = .info(field, name)
+            case .search(let search): self = .search(search.query, SidebarItem(search.scope))
+            }
+        }
+
+        init(_ scope: IRSearch.Scope) {
+            switch scope {
+            case .today: self = .today
+            case .recentlyStudied: self = .recentlyStudied
+            case .bookmarks: self = .bookmarks
+            case .reminders: self = .reminders
+            case .collection: self = .collection
+            case .favorite(let favorite): self = SidebarItem(favorite)
+            }
+        }
+
+        /// What a search of it keeps as its page; none for Tiers and a search, which aren't searched.
+        var searchScope: IRSearch.Scope? {
+            switch self {
+            case .today: .today
+            case .recentlyStudied: .recentlyStudied
+            case .bookmarks: .bookmarks
+            case .reminders: .reminders
+            case .collection: .collection
+            case .dossier, .document, .info: favorite.map { .favorite($0) }
+            case .tiers, .search: nil
             }
         }
 
@@ -235,8 +265,14 @@ extension BrowserModel {
             case .dossier(let id): .dossier(id)
             case .document(let id): .document(id)
             case .info(let field, let name): .info(field, name)
+            case .search(let query, let page): page.searchScope.map { .search(IRSearch(query: query, scope: $0)) }
             case .today, .recentlyStudied, .bookmarks, .reminders, .collection, .tiers: nil
             }
+        }
+
+        /// The page a search is in; any other item is a page itself.
+        var page: SidebarItem {
+            if case .search(_, let page) = self { page } else { self }
         }
 
         /// The document, for a document's row.
@@ -245,17 +281,20 @@ extension BrowserModel {
         }
 
         /// Its symbol in the sidebar: a row's at the top (SidebarOption.symbol); a dossier's folder; an
-        /// author's, a subject's and the like's (IRInfoField.symbol); and a document's page of text.
+        /// author's, a subject's and the like's (IRInfoField.symbol); a document's page of text; and a
+        /// search's magnifying glass, the symbol of the search field it was typed in.
         var symbol: String {
             switch self {
             case .dossier: SidebarOption.dossiers.symbol
             case .info(let field, _): field.symbol
             case .document: "text.document"
+            case .search: "magnifyingglass"
             case .today, .recentlyStudied, .bookmarks, .reminders, .collection, .tiers: SidebarOption(self)?.symbol ?? ""
             }
         }
 
-        /// What its sorts are saved under.
+        /// What its view and sorts are saved under. A search's are its page's: it shows the page's
+        /// paragraph cards, as the page shows them.
         var storageKey: String {
             switch self {
             case .today: "today"
@@ -268,18 +307,19 @@ extension BrowserModel {
             // Collection's sorts are kept under its old name, All Documents.
             case .collection: "allDocuments"
             case .tiers: "tiers"
+            case .search(_, let page): page.storageKey
             }
         }
 
         /// What Show List Statistics shows: Collection's, a dossier's, an author's, a subject's,
-        /// a classification's, a website's or a type's documents together; none for the lists of cards and
-        /// Tiers, and none for a document, whose page has its own Show Statistics.
+        /// a classification's, a website's or a type's documents together; none for the lists of cards,
+        /// Tiers and searches, and none for a document, whose page has its own Show Statistics.
         var statisticsSubject: IRStatisticsSubject? {
             switch self {
             case .collection: .collection
             case .dossier(let id): .dossier(id)
             case .info(let field, let name): .info(field, name)
-            case .today, .recentlyStudied, .bookmarks, .reminders, .tiers, .document: nil
+            case .today, .recentlyStudied, .bookmarks, .reminders, .tiers, .document, .search: nil
             }
         }
     }
@@ -311,7 +351,7 @@ extension BrowserModel {
             case .reminders: self = .reminders
             case .collection: self = .collection
             case .tiers: self = .tiers
-            case .dossier, .info, .document: return nil
+            case .dossier, .info, .document, .search: return nil
             }
         }
 

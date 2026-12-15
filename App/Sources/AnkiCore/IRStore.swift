@@ -725,8 +725,8 @@ public final class IRStore: Sendable {
             try save(dossiers)
         }
         var favorites = try favorites()
-        if favorites.contains(.document(docID)) {
-            favorites.removeAll { $0 == .document(docID) }
+        if favorites.contains(where: { $0.isOrSearches(.document(docID)) }) {
+            favorites.removeAll { $0.isOrSearches(.document(docID)) }
             try save(favorites)
         }
         var info = try documentInfo()

@@ -316,10 +316,13 @@ public struct IRListParagraph: Sendable, Identifiable {
     public let card: IRBrowserCard
 
     init(anchor: String, card: IRBrowserCard) {
-        id = "\(card.card.docID) \(anchor)"
+        id = Self.id(card.card.docID, anchor)
         self.anchor = anchor
         self.card = card
     }
+
+    /// The ID of a document's paragraph card in a list.
+    static func id(_ docID: String, _ anchor: String) -> String { "\(docID) \(anchor)" }
 }
 
 /// A document's paragraph cards, in the document's order.

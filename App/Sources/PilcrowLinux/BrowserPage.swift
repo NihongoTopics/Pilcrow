@@ -65,13 +65,15 @@ final class BrowserPage {
         if let id = browser.pageDocumentID {
             if let document = browser.pageDocument {
                 state["header"] = header(
-                    document.title, subtitle: [document.subject, document.classification].compactMap(\.self),
-                    leeches: browser.pageLeeches, study: browser.pageContents == nil ? nil : .document(id), clickable: true)
+                    browser.pageTitle, subtitle: [document.subject, document.classification].compactMap(\.self),
+                    leeches: browser.pageLeeches,
+                    study: browser.pageContents == nil ? nil : browser.studyTarget(of: browser.shownDocumentPage ?? .document(id)),
+                    clickable: true)
             }
         } else if browser.listedPosition == browser.listPosition, browser.list != nil || browser.tiers != nil {
             state["header"] = header(
                 browser.listTitle, subtitle: [], leeches: 0,
-                study: browser.list != nil ? .list(browser.listed ?? .today) : nil, clickable: false)
+                study: browser.list != nil ? browser.studyTarget(of: browser.listedPage ?? .today) : nil, clickable: false)
         }
         state["table"] = table(kind)
         if kind == .tiers, let schedule = browser.tierSchedule {

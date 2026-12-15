@@ -12,11 +12,12 @@ struct PilcrowApp: App {
         // (The menu bar).
         Window("Browser", id: BrowserView.windowID) {
             BrowserView(model: model)
-                // No width of its own: the split view's columns set the window's least width. With a
-                // least width here, dragging the preview's divider to its widest had AppKit's split view
-                // lay the window out again and again until it stopped the app (macOS 27; a bare split
-                // view with an inspector and this frame does the same, tried 2026-11-28).
-                .frame(minHeight: 500)
+                // At least 1300 points wide, so the sidebar and the preview at their widest (220 and
+                // 460 points) and the list all fit. When the preview is dragged wider than a narrower window has
+                // room for, AppKit stops the app while it updates the window's constraints (macOS 27;
+                // a bare split view with an inspector does the same at 800 points, and not at 1300,
+                // tried 2026-12-13).
+                .frame(minWidth: 1300, minHeight: 500)
                 .task { await model.openAtLaunch() }
                 .modifier(DayWhenActive(model: model))
         }
@@ -174,7 +175,7 @@ private struct MenuCommands: Commands {
             // For the list the browser shows, its documents together, as its row's context menu and the
             // More menu have it: named for the list, as Study ▸ Study List is, and as Reminders' Pin List
             // and Mail's Rename Mailbox… name what they are for, beside the document's.
-            let listSubject = browser?.listed?.statisticsSubject
+            let listSubject = browser?.listedPage?.statisticsSubject
             Button("Show List Statistics") { if let listSubject { openWindow.statistics(of: listSubject) } }
                 .disabled(listSubject == nil || model.deck == nil)
             // For the page shown, as the More menu has it: the document's page, or the list's dossier, author
@@ -184,14 +185,15 @@ private struct MenuCommands: Commands {
                 .disabled(page == nil || browser?.showsFavorites != true)
             // As Music's Song ▸ Get Info, for that document or the titles selected, or in the study
             // window for the card's document, as Open Document is; without ⌘I, which is Format ▸ Italic.
+            // On a search's page, for the search (BrowserModel.getInfo()).
             Button("Get Info") {
                 if let review {
                     Task { await review.getInfo() }
                 } else {
-                    Task { await browser?.getInfo(selected) }
+                    Task { await browser?.getInfo() }
                 }
             }
-            .disabled(review.map { $0.irCard == nil } ?? selected.isEmpty)
+            .disabled(review.map { $0.irCard == nil } ?? (browser?.canGetInfo != true))
             // A new paragraph card for each of that document's paragraphs without one (a card
             // discarded, a note deleted in Anki), as import makes them, so they can be edited again.
             // Named as import's own words have it ("makes … a paragraph card"), as Finder's Make Alias:

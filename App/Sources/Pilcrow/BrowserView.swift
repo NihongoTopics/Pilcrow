@@ -137,12 +137,12 @@ struct BrowserView: View {
                 }
             }
             // 200 points to begin with, Finder's (TSidebarViewController's
-            // defaultSidebarWidth), with the system's own minimum and maximum.
-            // The minimum leaves room for the sidebar button in the toolbar,
-            // which stays at its leading edge while the sidebar is hidden
-            // (Toolbars: the leading edge's items are always available); with
-            // Finder's 118 points the button went into the overflow menu.
-            .navigationSplitViewColumnWidth(ideal: 200)
+            // defaultSidebarWidth), and at most 220, with the system's own
+            // minimum. The minimum leaves room for the sidebar button in the
+            // toolbar, which stays at its leading edge while the sidebar is
+            // hidden (Toolbars: the leading edge's items are always available);
+            // with Finder's 118 points the button went into the overflow menu.
+            .navigationSplitViewColumnWidth(ideal: 200, max: 220)
         } detail: {
             DocumentPane(browser: browser, focus: $focus, study: study, toolbar: BrowserToolbar(model: model, browser: browser))
             // No bar behind the toolbar: a page's header picture goes up under it, as an
@@ -151,6 +151,10 @@ struct BrowserView: View {
             // own column headers, below the page's header.
             .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         }
+        // On the split view, not on each page: the field stays, with the keyboard in it, as typing opens a
+        // search's page. On a page, each page pushed brings a field of its own, and the keys typed after the
+        // first go nowhere; on the middle column's navigation stack, the toolbar has no field (macOS 27).
+        .modifier(Search(browser: browser))
         .modifier(Preview(browser: browser, focus: $focus))
         // The keyboard leaves the cards as the preview they are in is hidden.
         .onChange(of: browser.showsPreview) {
@@ -185,6 +189,7 @@ struct BrowserView: View {
         .task(id: model.day) { await browser.reload() }
         .task(id: browser.listPosition) { await browser.loadList() }
         .task(id: browser.contextKey) { await browser.loadContents() }
+        .task(id: browser.pageSearchKey) { await browser.searchPage() }
         // Asks first, as Music asks before Delete from Library: an uncommon action
         // that can't be undone (Alerts), its button doing what was chosen, with Cancel beside it.
         // For several documents, as Notes asks "Are you sure you want to delete these 3 notes?".
@@ -249,6 +254,9 @@ struct BrowserView: View {
             ReminderSheet(
                 draft: draft, cancel: { browser.reminderDraft = nil },
                 save: { draft in Task { await browser.setReminder(draft) } })
+        }
+        .sheet(item: $browser.searchInfo) { info in
+            SearchInfoSheet(info: info) { browser.searchInfo = nil }
         }
         .sheet(item: $browser.infoDraft) { draft in
             DocumentInfoSheet(
@@ -443,12 +451,11 @@ private extension View {
 /// The preview, an inspector, as Finder's preview pane is (its split view item is made
 /// with inspectorWithViewController:), which View ▸ Hide Preview hides and Show Preview
 /// shows again, and which hides as its divider is dragged to the edge. On the split
-/// view, so the toolbar parts at the preview's divider, as Mail's parts at each of its
-/// columns' (BrowserToolbar). On the detail column, or on each view of its navigation
-/// stack, the toolbar has no part over the preview: the middle column's items and the
-/// preview's are laid out as one, the flexible spaces sharing the room over both, and the
-/// middle column's items stand over the preview (macOS 27). And outside the stack, a page pushed onto
-/// it has no preview.
+/// view, outside the middle column's navigation stack, so a page pushed onto the stack
+/// has the preview too. It declares no toolbar items: a view in the inspector that
+/// has toolbar items gives the toolbar a section of its own over the preview, parted
+/// at its divider (macOS 27), and the browser's toolbar is one section over the middle
+/// column and the preview, as Finder's is over its files and its preview pane (BrowserToolbar).
 private struct Preview: ViewModifier {
     @Bindable var browser: BrowserModel
     var focus: FocusState<BrowserView.Pane?>.Binding
@@ -456,25 +463,15 @@ private struct Preview: ViewModifier {
     func body(content: Content) -> some View {
         content.inspector(isPresented: $browser.showsPreview) {
             CardPane(browser: browser, focus: focus)
-                // In the window's toolbar, customized with it. Declared with the preview, it stays in the
-                // toolbar while the preview is hidden (seen on macOS 27, 2026-11-23).
-                .toolbar(id: BrowserView.toolbarID) {
-                    ToolbarSpacer(.flexible)
-                    // View ▸ Show/Hide Preview as Finder's Preview item, with its name and symbol,
-                    // for people who add it, as Finder has it: at the trailing edge, over the
-                    // preview, as the sidebar button is at the leading edge over the sidebar,
-                    // and there while the preview is hidden, as the sidebar button is.
-                    ToolbarItem(id: "preview") {
-                        Button("Preview", systemImage: "sidebar.trailing") { browser.showsPreview.toggle() }
-                            .help(browser.showsPreview ? "Hide Preview" : "Show Preview")
-                    }
-                    .defaultCustomization(.hidden)
-                }
-                // As Finder's preview pane: 250 points to begin with, from 240
-                // to 480 (PreviewPaneWidth; its split view item's minimum and
-                // maximum thickness). The middle column, like Finder's file
-                // list, has no width of its own and takes the rest.
-                .inspectorColumnWidth(min: 240, ideal: 250, max: 480)
+                // 460 points to begin with, its widest, and no narrower than 240,
+                // as Finder's preview pane (its split view item's minimum
+                // thickness). Finder's widest is 480, but SwiftUI counts an
+                // inspector's width twice in the window's least width, and at
+                // 480 the window's 1300 points have no room for the sidebar at
+                // its widest: on a document's page, AppKit stops the app. The
+                // middle column, like Finder's file list, has no width of its
+                // own and takes the rest.
+                .inspectorColumnWidth(min: 240, ideal: 460, max: 460)
         }
     }
 }
@@ -483,31 +480,31 @@ private struct Preview: ViewModifier {
 /// toolbar(id:content:)): Control-click it, or View ▸ Customize Toolbar…
 /// Every item is a menu bar command, dimmed when its menu item is
 /// (Toolbars, macOS), with the symbol Finder's toolbar items have for
-/// the same kind of command (New Folder, Delete). Each item is over the
-/// column it is for, as in Mail and Notes, whose toolbars part at the
-/// columns' dividers: Preview over the preview (Preview), the rest over the
-/// middle column. The sidebar's part has only the sidebar button: New Dossier
-/// is the + in the Dossiers heading, beside the rows it adds to.
-/// There, what makes documents comes first, as Mail's New Message does; at
-/// the column's trailing end, after a flexible space, More. How the list is
+/// the same kind of command (New Folder, Delete). The toolbar has two
+/// sections, parted at the sidebar's divider: the sidebar's, with only the
+/// sidebar button (New Dossier is the + in the Dossiers heading, beside the
+/// rows it adds to), and one over the middle column and the preview together,
+/// as Finder's is over its files and its preview pane (Preview). There, what
+/// makes documents comes first, as Mail's New Message does; then, after a
+/// space, Get Info, More and Preview, and at the trailing edge the search field (Search). How the list is
 /// shown is chosen in the View menu alone (as Paragraphs … as Websites), as
-/// Music's playlists' views are. Preview, Bookmark Card, Make Missing
+/// Music's playlists' views are. Preview, Add to Favorites, Bookmark Card, Make Missing
 /// Paragraph Cards and Delete from Collection are for people who add them
 /// (defaultCustomization(_:options:)). Studying isn't in the toolbar: each
 /// list's and document's page has its Study button under its title, and the
 /// Study menu has it too.
 ///
 /// The views of the middle column's navigation stack have it, the list and a
-/// document's page alike, so its items are in the middle column's part of the
-/// toolbar, after the separator over the sidebar's divider, and stay while a
-/// document's page is open: SwiftUI puts a toolbar's items in the section of
-/// the column whose view has the toolbar (ToolbarItemPlacement.automatic: "the
-/// current toolbar section"), and a page pushed onto a navigation stack has
-/// its own toolbar. On the whole split view, the spaces between the groups
-/// went into the sidebar's part, before the sidebar button.
+/// document's page alike, so its items are in the section after the separator
+/// over the sidebar's divider, and stay while a document's page is open:
+/// SwiftUI puts a toolbar's items in the section of the column whose view has
+/// the toolbar (ToolbarItemPlacement.automatic: "the current toolbar
+/// section"), and a page pushed onto a navigation stack has its own toolbar.
+/// On the whole split view, the spaces between the groups went into the
+/// sidebar's section, before the sidebar button.
 private struct BrowserToolbar: ViewModifier {
     let model: CollectionModel
-    let browser: BrowserModel
+    @Bindable var browser: BrowserModel
 
     func body(content: Content) -> some View {
         content.toolbar(id: BrowserView.toolbarID) { items }
@@ -517,8 +514,42 @@ private struct BrowserToolbar: ViewModifier {
     private var items: some CustomizableToolbarContent {
         makingItems
         shownItems
-        ToolbarSpacer(.flexible)
+        ToolbarSpacer(.fixed)
+        getInfo
         more
+        favorite
+        preview
+    }
+
+    /// File ▸ Get Info, with the info symbol: for the search shown, or else the documents selected.
+    private var getInfo: some CustomizableToolbarContent {
+        ToolbarItem(id: "getInfo") {
+            Button("Get Info", systemImage: "info.circle") { Task { await browser.getInfo() } }
+                .disabled(!browser.canGetInfo)
+                .help("Get Info")
+        }
+    }
+
+    /// File ▸ Add to Favorites, for the page shown; not in the toolbar to begin with, as Bookmark Card isn't.
+    private var favorite: some CustomizableToolbarContent {
+        ToolbarItem(id: "favorite") {
+            let page = browser.shownPage
+            FavoriteButton(browser: browser, items: page.map { [$0] } ?? [], inToolbar: true)
+                .disabled(page == nil || !browser.showsFavorites)
+        }
+        .defaultCustomization(.hidden)
+    }
+
+    /// View ▸ Show/Hide Preview as Finder's Preview item, with its name and
+    /// symbol, for people who add it, as Finder has it: at the trailing edge,
+    /// over the preview, and there while the preview is hidden, as the sidebar
+    /// button is at the leading edge.
+    private var preview: some CustomizableToolbarContent {
+        ToolbarItem(id: "preview") {
+            Button("Preview", systemImage: "sidebar.trailing") { browser.showsPreview.toggle() }
+                .help(browser.showsPreview ? "Hide Preview" : "Show Preview")
+        }
+        .defaultCustomization(.hidden)
     }
 
     /// More, for what the column shows, as Music's More button is for the
@@ -526,20 +557,20 @@ private struct BrowserToolbar: ViewModifier {
     /// additional actions"): on a document's page, the items of its title's
     /// context menu; on a list, those of its row in the sidebar. Only what
     /// applies there, as a context menu has it; dimmed where nothing does
-    /// (Recently Studied, Bookmarks, Tiers), as the toolbar's items are. At the
-    /// column's trailing end, as Music has it; as the ellipsis alone, as
-    /// Music's, with no arrow.
+    /// (Recently Studied, Bookmarks, Tiers), as the toolbar's items are. A
+    /// space after what makes documents, with the search field at the trailing
+    /// edge; as the ellipsis alone, as Music's, with no arrow.
     private var more: some CustomizableToolbarContent {
         ToolbarItem(id: "more") {
             Menu("More", systemImage: "ellipsis") {
                 if let id = browser.pageDocumentID {
-                    DocumentMenuItems(browser: browser, documentIDs: [id])
-                } else if let item = browser.listed {
+                    DocumentMenuItems(browser: browser, documentIDs: [id], page: browser.shownPage)
+                } else if let item = browser.listedPage {
                     ListMenuItems(model: model, browser: browser, item: item, inSidebar: false)
                 }
             }
             .menuIndicator(.hidden)
-            .disabled(browser.pageDocument == nil && !ListMenuItems.apply(to: browser.listed, browser, model))
+            .disabled(browser.pageDocument == nil && !ListMenuItems.apply(to: browser.listedPage, browser, model))
             .help("More")
         }
     }
@@ -592,6 +623,29 @@ private struct BrowserToolbar: ViewModifier {
     }
 }
 
+/// Search: the system's search field, in the toolbar at its trailing edge, as Finder's and Music's are,
+/// where people can move it or take it out (Customize Toolbar lists it as Search). What is typed shows
+/// the page's paragraph cards whose Text has it, as Anki's search finds them (BrowserModel.query), at
+/// once, as Music's search field narrows a playlist; the page's title says so: “blue” in Today. Typing
+/// on a list or a document's page opens a search's page over it, with Back, as Finder's search does;
+/// on a saved search's page, it searches that page again. The field is dimmed on Tiers, which lists
+/// documents, not paragraph cards (Search fields: "if search isn't available, consider disabling the
+/// field"). Esc, or the field's clear button, goes back to the page whole (BrowserModel.query).
+private struct Search: ViewModifier {
+    @Bindable var browser: BrowserModel
+
+    /// Whether the pages are enabled, as the window has it.
+    @Environment(\.isEnabled) private var isEnabled
+
+    func body(content: Content) -> some View {
+        content
+            // Only the search field is dimmed on Tiers: the pages keep the window's state.
+            .environment(\.isEnabled, isEnabled)
+            .searchable(text: $browser.query, placement: .toolbar)
+            .disabled(!browser.canSearch)
+    }
+}
+
 /// The context menu of a title, a paragraph card or a card, and the More
 /// menu of a document's page: the menu bar's commands for the document it
 /// belongs to (Context menus: every item is in the menu bar too, an item that
@@ -614,9 +668,12 @@ private struct BrowserToolbar: ViewModifier {
 /// (their Tier checked if they have one Tier), Study Next, Postpone
 /// Documents, Unbury Cards, Remove from Dossier and Delete from Collection;
 /// not the items for one document, Open Document, Show Statistics and Set Reminder….
+/// In the More menu of a document's page searched, Add to Favorites adds the search.
 private struct DocumentMenuItems: View {
     let browser: BrowserModel
     let documentIDs: [String]
+    /// The page Add to Favorites adds, in place of the documents: a document's page searched.
+    var page: BrowserModel.SidebarItem? = nil
 
     @Environment(\.openWindow) private var openWindow
 
@@ -627,7 +684,9 @@ private struct DocumentMenuItems: View {
             let dossiers = browser.showsDossiers || !browser.dossiers.isEmpty
             if dossiers || browser.showsFavorites {
                 if dossiers { DossierMenuItems(browser: browser, documents: documents) }
-                if browser.showsFavorites { FavoriteButton(browser: browser, items: documents.map { .document($0.id) }) }
+                if browser.showsFavorites {
+                    FavoriteButton(browser: browser, items: page.map { [$0] } ?? documents.map { .document($0.id) })
+                }
                 Divider()
             }
             if documents.count == 1, let document = documents.first {
@@ -767,10 +826,19 @@ struct DossierMenuItems: View {
 struct FavoriteButton: View {
     let browser: BrowserModel?
     let items: [BrowserModel.SidebarItem]
+    /// In the toolbar, with a star, filled while they are favorites, as Bookmark Card's bookmark is
+    /// filled while the card has one.
+    var inToolbar = false
 
     var body: some View {
-        Button(browser?.areFavorites(items) == true ? "Remove from Favorites" : "Add to Favorites") {
-            browser?.toggleFavorites(items)
+        let favorite = browser?.areFavorites(items) == true
+        let title = favorite ? "Remove from Favorites" : "Add to Favorites"
+        let toggle: () -> Void = { browser?.toggleFavorites(items) }
+        if inToolbar {
+            Button(title, systemImage: favorite ? "star.fill" : "star", action: toggle)
+                .help(title)
+        } else {
+            Button(title, action: toggle)
         }
     }
 }
@@ -918,6 +986,36 @@ private struct SeveralInfoSheet: View {
     }
 }
 
+/// Get Info for a search: its name, and its query, the search Anki makes of it as Anki's browser shows it, as text
+/// that can be selected and copied but not changed, to search for the same paragraph cards in Anki; no
+/// query where Anki's search can't name the page's paragraph cards (Today, Recently Studied, Bookmarks). SwiftUI
+/// has no text field that can't be edited: one given a constant still takes what is typed (macOS 27).
+/// Nothing in the sheet is edited, so it has Done alone. A grouped form, as System Settings shows a
+/// value that can't be changed: the search's name heads its group, and Query and its value share
+/// the group's row, as About's Serial Number does. A sheet shows no navigation title (macOS 27).
+private struct SearchInfoSheet: View {
+    let info: BrowserModel.SearchInfo
+    let done: () -> Void
+
+    var body: some View {
+        Form {
+            Section(info.name) {
+                if let search = info.search {
+                    LabeledContent("Query") {
+                        Text(search).textSelection(.enabled)
+                    }
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Done", action: done)
+            }
+        }
+    }
+}
+
 /// A document dragged from a list's documents to a dossier in the sidebar.
 struct DocumentDrag: Codable, Transferable {
     let id: String
@@ -937,8 +1035,9 @@ extension UTType {
 /// list's default sort, ParagraphRow.defaultSort), as the View menu chooses. Or Tiers: its title, as Today has it but with
 /// no image, and every document under its Tier.
 /// A document's page is opened over either, and an author's, a classification's, a subject's, a
-/// type's or a website's over a list shown as those, in a navigation stack in the column
-/// (NavigationStack), whose back button in the toolbar goes back to the list as it was left.
+/// type's or a website's over a list shown as those, and a search's over a list or a document's page,
+/// in a navigation stack in the column (NavigationStack), whose back button in the toolbar goes back
+/// to the page as it was left.
 private struct DocumentPane: View {
     @Bindable var browser: BrowserModel
     var focus: FocusState<BrowserView.Pane?>.Binding
@@ -969,7 +1068,7 @@ private struct DocumentPane: View {
         NavigationStack(path: $browser.path) {
             Group {
                 // A document chosen in Favorites has its page in place of the sidebar's list.
-                if browser.selection?.document != nil {
+                if browser.sidebarPage?.document != nil {
                     shownDocumentPage
                 } else {
                     listPage(shows: browser.listedPosition.depth == 0)
@@ -977,24 +1076,25 @@ private struct DocumentPane: View {
             }
             .navigationDestination(for: BrowserModel.Page.self) { page in
                 switch page {
-                case .document:
+                case .document, .search(.document):
                     shownDocumentPage
-                case .list(let item):
-                    listPage(shows: browser.listedPosition.depth > 0 && browser.listed == item)
+                case .list, .search:
+                    listPage(shows: browser.listedPathPage == page)
                 }
             }
         }
-        // The list opened or gone back to has the keyboard if the list left
-        // behind had it, as Finder's files do after Back. SwiftUI still has
-        // the middle column focused, in the list that is gone, so the focus
-        // is cleared and given again.
         // A column header clicked (BrowserModel.titleSort).
         .onChange(of: browser.titleSort) { browser.sortRows() }
         .onChange(of: browser.infoSort) { browser.sortRows() }
         .onChange(of: browser.paragraphSort) { browser.paragraphSortChanged() }
         .onChange(of: browser.pageSort) { browser.pageSortChanged() }
-        .onChange(of: browser.path) { keepFocus() }
-        // So does a table made anew for another list, a new sort or another view.
+        // A table made anew for another list, a new sort or another view has the keyboard if the
+        // one it replaced had it. SwiftUI still has the middle column focused, in the table that
+        // is gone, so the focus is cleared and given again. Not on opening a page or going back:
+        // the new page's table comes in with the navigation stack's animation, and focus given
+        // before it is there goes to nothing while saying the list has it, so the next click in
+        // the list didn't take the keyboard (macOS 27). A page opened or gone back to takes it
+        // when clicked.
         .onChange(of: browser.paragraphTableID) { keepFocus() }
         .onChange(of: browser.listView) { keepFocus() }
         .onChange(of: browser.pageTableID) { keepFocus() }
@@ -1029,6 +1129,10 @@ private struct DocumentPane: View {
                 errorView(error)
             } else if browser.loading {
                 ProgressView()
+            } else if shows, browser.listFindsNothing {
+                // Under the header, over where the rows would be, as Music's search shows No Results.
+                ContentUnavailableView.search(text: browser.listedPosition.query)
+                    .padding(.top, ListHeader.height)
             }
         }
         .modifier(toolbar)
@@ -1065,16 +1169,21 @@ private struct DocumentPane: View {
             if let document = browser.pageDocument {
                 let contents = browser.pageContents
                 ListHeader(
-                    height: ListHeader.documentHeight, title: document.title,
+                    height: ListHeader.documentHeight, title: browser.pageTitle,
                     subtitle: [document.subject, document.classification].compactMap(\.self),
                     leeches: browser.pageLeeches, loading: contents == nil, imageDocument: document, action: { browser.pageParagraphSelection = [] },
-                    study: StudyButton(browser: browser, list: .document(document.id), study: study))
+                    study: StudyButton(
+                        browser: browser, list: browser.studyTarget(of: browser.shownDocumentPage ?? .document(document.id)),
+                        study: study))
                 .movesFocus(focus, to: .list)
                 if contents != nil {
                     paragraphTable(
                         browser.pageRows, selection: $browser.pageParagraphSelection, sortOrder: $browser.pageSort,
                         columns: $pageColumns)
                     .id(browser.pageTableID)
+                    .overlay {
+                        if browser.pageFindsNothing { ContentUnavailableView.search(text: browser.pageQuery) }
+                    }
                 } else {
                     ProgressView()
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1093,7 +1202,7 @@ private struct DocumentPane: View {
             let nameField = titleNameField
             ListHeader(
                 title: browser.listTitle, nameField: nameField, imageDocument: browser.listDocument,
-                study: StudyButton(browser: browser, list: .list(browser.listed ?? .today), study: study))
+                study: StudyButton(browser: browser, list: browser.studyTarget(of: browser.listedPage ?? .today), study: study))
             .movesFocus(focus, to: .list, unless: nameField != nil)
             if browser.listView == .paragraphs {
                 paragraphTable(
@@ -1803,7 +1912,7 @@ private struct CardPane: View {
             // While the first list is read: a view with nothing in it, so the
             // pane keeps its width (inspectorColumnWidth), which
             // with no view at all is set on nothing, and the pane grew past
-            // its 480 points.
+            // its widest.
             Color.clear
         }
     }

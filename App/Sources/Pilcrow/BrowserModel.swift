@@ -90,8 +90,13 @@ final class BrowserModel {
             selectionInFavorites = false
             heldLists = [:]
             path = []
+            // A saved search opens with its query in the search field; any other row with the field empty.
+            if case .search(let query, _) = selection { queries = [0: query] } else { queries = [:] }
         }
     }
+    /// The sidebar row's page: its list or its document, or a saved search's page, which is shown
+    /// searched for its query (queries).
+    var sidebarPage: SidebarItem? { selection?.page }
     /// Whether the row chosen is the one in Favorites, for a dossier, which has a row in Dossiers too.
     /// Pilcrow choosing a row (New Dossier, Rename Dossier) chooses it where it always is, in Dossiers.
     private var selectionInFavorites = false
@@ -103,7 +108,7 @@ final class BrowserModel {
             guard let selection else { return nil }
             let elsewhere = switch selection {
             case .dossier: showsDossiers
-            case .info, .document: false
+            case .info, .document, .search: false
             case .today, .recentlyStudied, .bookmarks, .reminders, .collection, .tiers: true
             }
             let inFavorites = showsFavorites && isFavorite(selection) && (selectionInFavorites || !elsewhere)
@@ -207,11 +212,14 @@ final class BrowserModel {
     var infoDraft: DocumentInfoDraft?
     /// The pages opened over the sidebar's list, the last one shown: a document's, opened from a
     /// list's documents or a Tier; an author's, a classification's, a subject's, a type's or a
-    /// website's, opened from a list shown as those. Each page starts with nothing selected, and
-    /// going back gives the page under it what was selected there.
+    /// website's, opened from a list shown as those; and a search's, opened by typing in the search
+    /// field. Each page starts with nothing selected, and going back gives the page under it what
+    /// was selected there.
     var path: [Page] = [] {
         didSet {
             guard path != oldValue else { return }
+            // A page opened starts with the search field empty; going back gives a page what was typed there.
+            queries = queries.filter { $0.key <= path.count }
             paragraphID = nil
             severalPageParagraphIDs = []
             selectedFor = nil
@@ -222,31 +230,87 @@ final class BrowserModel {
 
     /// A page opened over a list. A document's has its title, its info and its paragraph cards; an
     /// author's and the like is the list its row in Favorites has, shown the way chosen for it there,
-    /// as Finder opens a folder in the window, and the folder in its sidebar alike.
-    enum Page: Hashable {
+    /// as Finder opens a folder in the window, and the folder in its sidebar alike. A search's is the
+    /// page under it, a list or a document's page, with only the paragraph cards its query finds
+    /// (queries), as Finder's search goes to a window of results that Back leaves.
+    indirect enum Page: Hashable {
         case document(String)
         case list(SidebarItem)
+        case search(Page)
 
         var item: SidebarItem? {
             if case .list(let item) = self { item } else { nil }
         }
     }
 
+    /// The pages from the sidebar's up, the last one shown, each search as the page it searches.
+    private var pages: [Page?] {
+        var pages = [sidebarPage.map { $0.document.map(Page.document) ?? .list($0) }]
+        for page in path {
+            if case .search(let searched) = page { pages.append(searched) } else { pages.append(page) }
+        }
+        return pages
+    }
+    /// Whether the page shown is a search: one opened by typing, or a saved search chosen in Favorites.
+    private var showsSearch: Bool {
+        if case .search = path.last { return true }
+        if path.isEmpty, case .search = selection { return true }
+        return false
+    }
+
     /// Where a list is shown: its row, and its depth in the path, 0 for the sidebar's and one more than
     /// its page's index for a list page's. The same row in the sidebar and as a page is in two places.
+    /// And what is searched there: the list shows the paragraph cards whose Text has it, or all of
+    /// them while it is empty.
     struct ListPosition: Hashable {
         var item: SidebarItem?
         var depth = 0
+        var query = ""
+
+        /// The same list in the same place, searched or not.
+        func isPlace(of other: ListPosition) -> Bool { item == other.item && depth == other.depth }
     }
+
+    /// The query of each search's page, by its depth in the path: 0 for a saved search chosen in
+    /// Favorites, one more for each page over the sidebar's.
+    private var queries: [Int: String] = [:]
+
+    /// The search field's text: the query of the search's page shown, empty on any other page.
+    /// Typing on another page opens a search's page over it, which typing goes on searching; the field
+    /// emptied there, with Esc or its clear button, goes back to the page searched, as Back does.
+    /// A saved search's page stays, showing its page whole.
+    var query: String {
+        get { queries[path.count] ?? "" }
+        set {
+            if showsSearch {
+                queries[path.count] = newValue
+                if newValue.isEmpty, !path.isEmpty { path.removeLast() }
+            } else if !newValue.trimmed.isEmpty, let shown = pages.last ?? nil {
+                queries[path.count + 1] = newValue
+                path.append(.search(shown))
+            }
+        }
+    }
+
+    /// What a page's search searches for: its text, without the spaces around it.
+    private func searched(_ depth: Int) -> String { (queries[depth] ?? "").trimmed }
+
+    /// Whether the page shown can be searched: any page but Tiers, which lists documents and not
+    /// their paragraph cards.
+    var canSearch: Bool { pageDocumentID != nil || listPosition.item.map { $0 != .tiers } ?? false }
     /// Where the window's list is: the last list page's, else the sidebar's. The one place that says
     /// which list is shown; the sidebar, opening a list page and going back change it, and the list
     /// follows, given back as it was held (giveBackHeldList) or read (loadList).
     /// A document chosen in Favorites has its page in place of a list, so no list is shown under it.
     var listPosition: ListPosition {
-        guard let index = path.lastIndex(where: { $0.item != nil }) else {
-            return ListPosition(item: selection?.document == nil ? selection : nil)
-        }
-        return ListPosition(item: path[index].item, depth: index + 1)
+        let pages = pages
+        guard let depth = pages.lastIndex(where: { $0?.item != nil }) else { return ListPosition() }
+        return ListPosition(item: pages[depth]?.item, depth: depth, query: searched(depth))
+    }
+    /// The page in the path whose view shows the list; none for the sidebar's list.
+    var listedPathPage: Page? {
+        let depth = listedPosition.depth
+        return depth > 0 && depth <= path.count ? path[depth - 1] : nil
     }
     /// Each list a list page is opened over, as it was shown, by its depth: given back at once on going
     /// back, as the page under another stays as it was in App Store and Finder, and read again after if
@@ -371,9 +435,16 @@ final class BrowserModel {
     var listParagraph: IRListParagraph? { list?.paragraph(id: listParagraphID) }
     /// The document whose page is shown: over the list, or in place of one, chosen in Favorites.
     var pageDocumentID: String? {
-        if case .document(let id) = path.last { return id }
-        return path.isEmpty ? selection?.document : nil
+        if case .document(let id) = pages.last { id } else { nil }
     }
+    /// What the document's page shown is searched for; empty while it isn't.
+    var pageQuery: String { pageDocumentID == nil ? "" : searched(path.count) }
+    /// The document's page shown, or its search.
+    var shownDocumentPage: SidebarItem? {
+        pageDocumentID.map { pageQuery.isEmpty ? .document($0) : .search(pageQuery, .document($0)) }
+    }
+    /// The document's page's title: the document's, or its search's.
+    var pageTitle: String { shownDocumentPage.map(name) ?? "" }
     /// The document whose page is shown.
     var pageDocument: IRDocument? { documents.first { $0.id == pageDocumentID } }
     /// The leeches of the document whose page is shown, for the mark before its title, which is
@@ -403,8 +474,13 @@ final class BrowserModel {
     var contextDocID: String? { pageDocumentID ?? listParagraph?.card.card.docID }
     /// What the right pane is read again for.
     var contextKey: [AnyHashable] { [listed, listParagraphID, pageDocumentID] }
-    /// Whether the middle column's list is still being read.
-    var loading: Bool { listPosition.item != nil && listPosition != listedPosition }
+    /// Whether the list shown is searched and has no paragraph card the search finds.
+    var listFindsNothing: Bool { !listedPosition.query.isEmpty && list?.paragraphs.isEmpty == true }
+    /// Whether the document's page shown is searched and has no paragraph card the search finds.
+    var pageFindsNothing: Bool { pageSearch != nil && pageFound?.search == pageSearch && pageRows.isEmpty }
+    /// Whether the middle column's list is still being read. Not while another search of it is: the
+    /// list searched before stays until the new one is shown.
+    var loading: Bool { listPosition.item != nil && !listPosition.isPlace(of: listedPosition) }
     var paragraph: IRBrowserParagraph? { contents?.paragraphs.first { $0.id == paragraphID } }
     /// The selected paragraph card's own card and the cards made from it.
     var cards: [IRBrowserCard] { paragraph.map { [$0.card] + $0.cards } ?? [] }
@@ -559,8 +635,12 @@ final class BrowserModel {
         }
         return selectsSeveral ? severalTitles : shownDocument.map { [$0] } ?? []
     }
-    /// The list's name, as its header has it.
-    var listTitle: String { listed.map(name) ?? "" }
+    /// The list shown, or its search: what its title names, Study studies, and Add to Favorites adds.
+    var listedPage: SidebarItem? {
+        listed.map { listedPosition.query.isEmpty ? $0 : .search(listedPosition.query, $0) }
+    }
+    /// The list's name, as its header has it: “blue” in Today, for a search of it.
+    var listTitle: String { listedPage.map(name) ?? "" }
 
     /// A row's name: a dossier's, an author's or the like's, a document's title, or a row's at the top.
     func name(of item: SidebarItem) -> String {
@@ -568,6 +648,7 @@ final class BrowserModel {
         case .dossier(let id): dossiers.first { $0.id == id }?.name ?? ""
         case .info(_, let name): name
         case .document(let id): documents.first { $0.id == id }?.title ?? ""
+        case .search(let query, let page): "“\(query)” in \(name(of: page))"
         case .today, .recentlyStudied, .bookmarks, .reminders, .collection, .tiers: SidebarOption(item)?.title ?? ""
         }
     }
@@ -663,16 +744,23 @@ final class BrowserModel {
             var read = reads[item]
             if read == nil { read = try await self.read(item, from: store) }
             guard let read else { return }
-            let sort = paragraphSort(of: item), rows = await paragraphRows(of: read.list, sortedBy: sort)
+            let shown = position.query.isEmpty ? read : try await searched(read, of: item, for: position.query, from: store)
+            let sort = paragraphSort(of: item), rows = await paragraphRows(of: shown.list, sortedBy: sort)
             guard listPosition == position else { return }
             if item != .today { reads[item] = read }
             if listedPosition != position {
-                leaveList(for: position)
+                // Another search of the same list keeps what is selected where it still is, as typing in
+                // Music's search field keeps the song selected; another list starts with nothing selected.
+                if position.isPlace(of: listedPosition) {
+                    severalTitleIDs.formIntersection(shown.titles.map(\.id))
+                } else {
+                    leaveList(for: position)
+                }
                 paragraphTableID += 1
             }
-            list = read.list
-            listTitles = read.titles
-            tiers = read.tiers
+            list = shown.list
+            listTitles = shown.titles
+            tiers = shown.tiers
             showTiers()
             // Today's and Recently Studied's are read with their percentages, below.
             if let tiers { keepDecks(tiers.decks, of: documents.map(\.id)) }
@@ -724,21 +812,8 @@ final class BrowserModel {
             }
             bookmarks = read.0
             return ListRead(list: read.2, titles: Self.documents(of: read.2, in: read.1, withNone: false))
-        case .reminders:
-            // In the order they were imported, as in Collection.
-            let all = documents
-            let own = try await inBackground {
-                let ids = try store.reminderDocumentIDs()
-                return all.filter { ids.contains($0.id) }
-            }
-            return try await read(of: own, from: store)
-        case .dossier(let id):
-            let ids = dossiers.first { $0.id == id }?.documents ?? []
-            return try await read(of: ids.compactMap { id in documents.first { $0.id == id } }, from: store)
-        case .info(let field, let name):
-            // In the order they were imported, as in Collection.
-            let own = documents.filter { $0.values(of: field).contains(name) }
-            return try await read(of: own, from: store)
+        case .reminders, .dossier, .info:
+            return try await read(of: ownDocuments(of: item, from: store) ?? [], from: store)
         case .collection:
             let all = documents
             let read = try await inBackground { try store.list(of: all) }
@@ -746,10 +821,64 @@ final class BrowserModel {
         case .tiers:
             let all = documents
             return ListRead(tiers: try await inBackground { try store.tiers(of: all) })
-        case .document:
-            // Never read as a list: its page is shown in place of one (listPosition).
+        case .document, .search:
+            // Never read as a list: a document's page is shown in place of one, and a search's page is
+            // its page searched (listPosition).
             return nil
         }
+    }
+
+    /// A list searched: its paragraph cards whose Text has the query, as Anki's search finds them
+    /// (ankiSearch), in their order, and the documents they are in, in theirs. Where Anki can't name
+    /// the list's paragraph cards, every document's are searched and the list keeps its own.
+    private func searched(_ read: ListRead, of item: SidebarItem, for query: String, from store: IRStore) async throws -> ListRead {
+        guard let list = read.list else { return read }
+        let search = try await ankiSearch(for: query, on: item, from: store)
+        let notes = try await inBackground { try store.paragraphNotes(matching: search ?? store.search(forText: query)) }
+        let found = list.filtered(toNotes: notes)
+        return ListRead(list: found, titles: Self.documents(of: found, in: read.titles, withNone: false))
+    }
+
+    /// The documents of a list made of documents chosen for it: Reminders', a dossier's in its own
+    /// order, an author's or the like; Reminders' and an author's in the order they were imported, as
+    /// in Collection. None for any other list.
+    private func ownDocuments(of item: SidebarItem, from store: IRStore) async throws -> [IRDocument]? {
+        switch item {
+        case .reminders:
+            let all = documents
+            return try await inBackground {
+                let ids = try store.reminderDocumentIDs()
+                return all.filter { ids.contains($0.id) }
+            }
+        case .dossier(let id):
+            let ids = dossiers.first { $0.id == id }?.documents ?? []
+            return ids.compactMap { id in documents.first { $0.id == id } }
+        case .info(let field, let name):
+            return documents.filter { $0.values(of: field).contains(name) }
+        case .today, .recentlyStudied, .bookmarks, .collection, .tiers, .document, .search:
+            return nil
+        }
+    }
+
+    /// The search Anki makes of a page's search, as Anki's browser shows it, which finds what the page
+    /// shows (IRStore.search(forText:inDocuments:)): the paragraph cards of every document for
+    /// Collection, or of the page's documents, by their DocIds. None for Today, Recently Studied and
+    /// Bookmarks, which hold the paragraph cards of cards chosen by study or by a bookmark on a card
+    /// made from them, which Anki's search can't name; and none for a page with no documents.
+    private func ankiSearch(for query: String, on page: SidebarItem, from store: IRStore) async throws -> String? {
+        let ids: [String]?
+        switch page {
+        case .collection:
+            ids = nil
+        case .document(let id):
+            ids = [id]
+        case .reminders, .dossier, .info:
+            guard let own = try await ownDocuments(of: page, from: store), !own.isEmpty else { return nil }
+            ids = own.map(\.id)
+        case .today, .recentlyStudied, .bookmarks, .tiers, .search:
+            return nil
+        }
+        return try await inBackground { try store.search(forText: query, inDocuments: ids) }
     }
 
     /// The list of a few of the documents, with those that have no paragraph cards among its documents too.
@@ -848,6 +977,7 @@ final class BrowserModel {
         case .document(let id): documents.contains { $0.id == id }
         case .list(.info(let field, let name)): documents.contains { $0.values(of: field).contains(name) }
         case .list: true
+        case .search(let page): exists(page)
         }
     }
 
@@ -1223,6 +1353,35 @@ final class BrowserModel {
 
     // MARK: - Get Info
 
+    /// What File ▸ Get Info and the toolbar's Get Info are for: the search shown, or else the documents selected.
+    var canGetInfo: Bool { shownSearch != nil || !selectedDocuments.isEmpty }
+
+    /// File ▸ Get Info: for the search shown, the search Anki makes of it (SearchInfo); else for the documents selected.
+    func getInfo() async {
+        guard let (query, page) = shownSearch else { return await getInfo(selectedDocuments) }
+        guard let store else { return }
+        do {
+            let search = try await ankiSearch(for: query, on: page, from: store)
+            searchInfo = SearchInfo(name: name(of: .search(query, page)), search: search)
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    /// The search of the page shown, if it is one: its query and the page it searches.
+    private var shownSearch: (query: String, page: SidebarItem)? {
+        if case .search(let query, let page) = shownPage { (query, page) } else { nil }
+    }
+
+    /// Get Info for a search: its name, and the search Anki makes of it, as Anki's browser shows it,
+    /// where Anki can make one (ankiSearch).
+    struct SearchInfo: Identifiable {
+        let id = UUID()
+        let name: String
+        let search: String?
+    }
+    var searchInfo: SearchInfo?
+
     /// Get Info: shows the document's info to be edited (DocumentInfoSheet).
     func getInfo(documentID: String) async {
         guard let store, let document = documents.first(where: { $0.id == documentID }) else { return }
@@ -1446,8 +1605,8 @@ final class BrowserModel {
     func delete(dossier id: String) {
         dossiers.removeAll { $0.id == id }
         saveDossiers()
-        if favorites.contains(.dossier(id)) {
-            favorites.removeAll { $0 == .dossier(id) }
+        if favorites.contains(where: { $0.isOrSearches(.dossier(id)) }) {
+            favorites.removeAll { $0.isOrSearches(.dossier(id)) }
             saveFavorites()
         }
         keepSelectionShown()
@@ -1468,7 +1627,9 @@ final class BrowserModel {
         showNext(after: ids)
         dossiers[index].documents.removeAll { ids.contains($0) }
         saveDossiers()
-        if let id = pageDocumentID, ids.contains(id) { path.removeLast() }
+        if let id = pageDocumentID, ids.contains(id), let page = path.firstIndex(of: .document(id)) {
+            path.removeSubrange(page...)
+        }
         await loadList()
     }
 
@@ -1478,13 +1639,18 @@ final class BrowserModel {
     /// like is there. One that isn't stays among the favorites, and is shown again once it is: an author
     /// that no document has any longer comes back when a document has that author again.
     var favoriteItems: [SidebarItem] {
-        favorites.map(SidebarItem.init).filter { item in
-            switch item {
-            case .dossier(let id): dossiers.contains { $0.id == id }
-            case .document(let id): documents.contains { $0.id == id }
-            case .info(let field, let name): infoValues[field].contains(name)
-            case .today, .recentlyStudied, .bookmarks, .reminders, .collection, .tiers: false
-            }
+        favorites.map(SidebarItem.init).filter(isThere)
+    }
+
+    /// Whether a favorite's dossier, document, or author or the like is there; a search's, if its page is.
+    private func isThere(_ item: SidebarItem) -> Bool {
+        switch item {
+        case .dossier(let id): dossiers.contains { $0.id == id }
+        case .document(let id): documents.contains { $0.id == id }
+        case .info(let field, let name): infoValues[field].contains(name)
+        case .search(_, let page): isThere(page)
+        case .today, .recentlyStudied, .bookmarks, .reminders, .collection: true
+        case .tiers: false
         }
     }
 
@@ -1500,10 +1666,11 @@ final class BrowserModel {
     }
 
     /// The page shown, for File ▸ Add to Favorites and the More menu: the document's page, else the list's
-    /// dossier, author or the like; none for the other lists, which have their rows at the top.
+    /// dossier, author or the like, or the search of either or of a list at the top; none for the lists at
+    /// the top themselves, which always have their rows.
     var shownPage: SidebarItem? {
-        if let id = pageDocumentID { return .document(id) }
-        return listed?.favorite == nil ? nil : listed
+        if let page = shownDocumentPage { return page }
+        return listedPage?.favorite == nil ? nil : listedPage
     }
 
     /// Add to Favorites: the items go after the favorites there, as documents go into a dossier; or,
@@ -1584,13 +1751,26 @@ final class BrowserModel {
     enum StudyTarget: Hashable {
         case list(SidebarItem)
         case document(String)
+
+        /// The list's row, or the document's.
+        var item: SidebarItem {
+            switch self {
+            case .list(let item): item
+            case .document(let id): .document(id)
+            }
+        }
     }
 
     /// The list shown, whose cards the Study buttons study, or the document
     /// whose page is shown; nil while it is read.
     var studyList: StudyTarget? {
-        if let id = pageDocumentID { return pageContents == nil ? nil : .document(id) }
-        return list == nil ? nil : listed.map { .list($0) }
+        if let page = shownDocumentPage { return pageContents == nil ? nil : studyTarget(of: page) }
+        return list == nil ? nil : listedPage.map(studyTarget)
+    }
+
+    /// What a page's Study button studies: a list, a document, or the search of either.
+    func studyTarget(of page: SidebarItem) -> StudyTarget {
+        if case .document(let id) = page { .document(id) } else { .list(page) }
     }
 
     /// Whether the browser shows a document's page, whose Study buttons Study ▸ Study Document has; else
@@ -1602,9 +1782,13 @@ final class BrowserModel {
     /// A list of several documents' cards has Review alone, in the order the cards are due, as its
     /// Due Date column sorts them: no order of several documents' new cards is one you chose, so
     /// it has neither New nor All.
+    /// A search's page has its page's choices: a document's, the Today page's, or a list's. Its All is
+    /// its cards, not Anki's queue.
     static func studyChoices(for target: StudyTarget) -> [StudyChoice] {
         switch target {
         case .list(.today): [.all, .new, .review]
+        case .list(.search(_, .document(let id))): studyChoices(for: .document(id))
+        case .list(.search(_, let page)): studyChoices(for: .list(page))
         case .document: [.new, .review]
         case .list: [.review]
         }
@@ -1635,9 +1819,9 @@ final class BrowserModel {
         if list == .list(.collection) { return .collectionReview }
         guard let cards = shownCards?.filter(choice.includes) else { return nil }
         let name = switch list {
-        case .list(.today), .list(.recentlyStudied), .list(.bookmarks), .list(.reminders): listTitle
-        case .document: "“\(pageDocument?.title ?? "")”"
-        default: "“\(listTitle)”"
+        case .list(.today), .list(.recentlyStudied), .list(.bookmarks), .list(.reminders), .list(.search): name(of: list.item)
+        case .list(let item): "“\(name(of: item))”"
+        case .document(let id): "“\(name(of: .document(id)))”"
         }
         let title = switch choice {
         case .all: "all the cards of \(name)"
@@ -1683,7 +1867,7 @@ final class BrowserModel {
 
     /// The cards of the document whose page is shown, or of the list shown; nil while they are read.
     private var shownCards: [IRBrowserCard]? {
-        if pageDocumentID != nil { return pageContents?.paragraphs.flatMap { [$0.card] + $0.cards } }
+        if pageDocumentID != nil { return pageContents.map { _ in pageParagraphs.flatMap { [$0.card] + $0.cards } } }
         return list?.cards
     }
 
@@ -1761,13 +1945,59 @@ final class BrowserModel {
     }
 
     private func sortPageRows() {
-        pageRows = (pageContents?.paragraphs ?? []).enumerated().map { index, paragraph in
+        let numbers = Dictionary((pageContents?.paragraphs ?? []).enumerated().map { ($1.id, $0 + 1) }) { first, _ in first }
+        pageRows = pageParagraphs.map { paragraph in
             ParagraphRow(
-                id: paragraph.id, number: index + 1, card: paragraph.card, bookmark: bookmarks.state(ofParagraph: paragraph.card),
+                id: paragraph.id, number: numbers[paragraph.id], card: paragraph.card, bookmark: bookmarks.state(ofParagraph: paragraph.card),
                 leeches: paragraph.leeches, isStudiable: paragraph.isStudiable, lastStudied: paragraph.lastStudied)
         }.stablySorted(using: pageSort)
         if !severalPageParagraphIDs.isEmpty {
             pageParagraphSelection = severalPageParagraphIDs.intersection(pageRows.map(\.id))
+        }
+    }
+
+    /// The paragraph cards of the document's page shown, in its order: those its search finds while
+    /// it is searched, once they are found.
+    private var pageParagraphs: [IRBrowserParagraph] {
+        let all = pageContents?.paragraphs ?? []
+        guard let pageSearch, let found = pageFound, found.search == pageSearch else { return all }
+        return all.filter { found.notes.contains($0.card.card.noteID) }
+    }
+
+    /// A document's page's search: the document and the query.
+    struct PageSearch: Hashable {
+        let documentID: String
+        let query: String
+    }
+    var pageSearch: PageSearch? {
+        pageDocumentID.flatMap { pageQuery.isEmpty ? nil : PageSearch(documentID: $0, query: pageQuery) }
+    }
+    /// The page's search, and the notes of the paragraph cards it found, by Anki's search.
+    private var pageFound: (search: PageSearch, notes: Set<Int64>)?
+    /// What the page's search is made again for: another search, or the document read again.
+    var pageSearchKey: [AnyHashable] { [pageSearch, documentRevision] }
+
+    /// Searches the document's page shown, as a list is searched (searched(_:for:from:)), and shows
+    /// the paragraph cards found, in a new table, as a list searched has.
+    func searchPage() async {
+        guard let store, let search = pageSearch else {
+            if pageFound != nil {
+                pageFound = nil
+                sortPageRows()
+                pageTableID += 1
+            }
+            return
+        }
+        do {
+            let notes = try await inBackground {
+                try store.paragraphNotes(matching: store.search(forText: search.query, inDocuments: [search.documentID]))
+            }
+            guard pageSearch == search else { return }
+            pageFound = (search, notes)
+            sortPageRows()
+            pageTableID += 1
+        } catch {
+            self.error = error.localizedDescription
         }
     }
 

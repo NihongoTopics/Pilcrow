@@ -148,6 +148,9 @@ final class StudyWindow {
             model.studying = true
         }
         gtk_window_present(pl_window(window))
+        // A window closed while it was the active one can come back still active, with no
+        // notify::is-active to say so; the study commands are then its own at once.
+        if gtk_window_is_active(pl_window(window)) != 0 { Focus.shared.window = .study }
     }
 
     private func closed() {

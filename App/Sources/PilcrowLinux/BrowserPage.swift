@@ -293,7 +293,9 @@ final class BrowserPage {
         case "title":
             browser.pageParagraphSelection = []
         case "focus":
-            Focus.shared.window = .browser
+            // The page's focus can be reported after another window (a study window the page's Study
+            // button opened) has become the active one; it is the browser's only while its window is.
+            if gtk_window_is_active(pl_window(BrowserWindow.shared.window)) != 0 { Focus.shared.window = .browser }
         default:
             break
         }

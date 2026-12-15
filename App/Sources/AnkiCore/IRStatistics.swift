@@ -100,7 +100,8 @@ extension IRStore {
     }
 
     /// A subject's statistics; nil for a document or a dossier that isn't in the collection any more, or an
-    /// author, subject, classification or type that no document has.
+    /// author, subject, classification or type that no document has. A Smart Dossier's documents are the
+    /// browser's to find (BrowserModel.statistics(of:)).
     public func statistics(of subject: IRStatisticsSubject) throws -> IRStatistics? {
         switch subject {
         case .document(let id):
@@ -147,7 +148,7 @@ extension IRStore {
 
     /// Documents' statistics together: their own cards read, or with
     /// `onlyTheirCards` false all of IR2's in one pass (Collection), as the browser reads a list's.
-    private func statistics(of documents: [IRDocument], name: String?, onlyTheirCards: Bool) throws -> IRStatistics {
+    public func statistics(of documents: [IRDocument], name: String?, onlyTheirCards: Bool) throws -> IRStatistics {
         let timing = try backend.schedTimingToday()
         let byDocument = onlyTheirCards && documents.isEmpty ? [:] : try cards(of: documents, onlyTheirCards: onlyTheirCards)
         var states: [IRCardGroup: [IRCardState: Int]] = [:]

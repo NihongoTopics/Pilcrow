@@ -446,6 +446,18 @@ var dossier = IRDossier(name: "Reading")
 dossier.documents = [progressed]
 try store.save([dossier])
 check(try store.dossiers() == [dossier], "a dossier kept in the collection's config")
+// A Smart Dossier keeps its search among them, one of a search of another dossier too; a dossier kept by an
+// earlier Pilcrow, without a search, reads as it was.
+let smartDossiers = [
+    IRDossier(name: "“blue” in Collection", search: IRSearch(query: "blue", scope: .collection)),
+    IRDossier(name: "“blue” in Reading", search: IRSearch(query: "blue", scope: .favorite(.dossier(dossier.id)))),
+]
+try store.save([dossier] + smartDossiers)
+check(try store.dossiers() == [dossier] + smartDossiers, "Smart Dossiers kept with their searches, beside a dossier")
+let earlierDossier = Data(#"{"id":"1","name":"Earlier","documents":["d1"]}"#.utf8)
+let readEarlier = try JSONDecoder().decode(IRDossier.self, from: earlierDossier)
+check(readEarlier.documents == ["d1"] && readEarlier.search == nil, "a dossier from before Smart Dossiers has no search")
+try store.save([dossier])
 let dossierList = try store.list(of: documentsNow.filter { $0.id == progressed }, onlyTheirCards: true)
 check(dossierList.paragraphs.count == 3 && Set(dossierList.cards.map(\.card.docID)) == [progressed]
     && dossierList.progress[progressed]?.progress == 66, "a dossier's list: its documents' cards only")

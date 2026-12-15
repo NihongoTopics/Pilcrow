@@ -83,13 +83,12 @@ struct StatisticsView: View {
 
     private func read() async {
         // Nothing while the collection is closed (File ▸ Copy PBIR Decks…).
-        guard model.deck != nil, let store = model.store else {
+        guard model.deck != nil else {
             phase = .reading
             return
         }
-        let subject = subject
         do {
-            phase = try await inBackground { try store.statistics(of: subject) }.map(Phase.read) ?? .gone
+            phase = try await model.browser.statistics(of: subject).map(Phase.read) ?? .gone
         } catch {
             phase = .failed(error.localizedDescription)
         }

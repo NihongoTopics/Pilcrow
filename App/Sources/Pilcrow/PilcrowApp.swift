@@ -125,11 +125,14 @@ private struct MenuCommands: Commands {
             // For the documents selected in the browser, as Music's File ▸ New ▸ Playlist from
             // Selection (⇧⌘N) and Song ▸ Add to Playlist are for its songs.
             DossierMenuItems(browser: browser, documents: selected, inMenuBar: true)
+            // For the search's page shown, as the More menu has it.
+            SmartDossierButton(browser: browser, page: browser?.shownPage)
+                .disabled(browser?.canSaveAsSmartDossier(browser?.shownPage) != true)
             // For the dossier the browser lists, as its context menu in the sidebar has them; its name
             // is typed in its list's title, in sight whether or not the sidebar is (DossierNaming).
-            let dossier = browser?.listedDossier
-            Button("Rename Dossier") { if let dossier { browser?.startRenaming(dossier.id) } }
-                .disabled(dossier == nil)
+            let dossier = browser?.listedDossier, named = browser?.dossierToRename
+            Button("Rename Dossier") { if let named { browser?.startRenaming(named.id) } }
+                .disabled(named == nil)
             Button("Delete Dossier") { browser?.dossierToDelete = dossier }
                 .disabled(dossier == nil)
             Divider()

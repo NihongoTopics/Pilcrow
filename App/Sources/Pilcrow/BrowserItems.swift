@@ -280,7 +280,8 @@ extension BrowserModel {
             if case .document(let id) = self { id } else { nil }
         }
 
-        /// Its symbol in the sidebar: a row's at the top (SidebarOption.symbol); a dossier's folder; an
+        /// Its symbol in the sidebar, but a Smart Dossier's (BrowserModel.symbol(of:)): a row's at the top
+        /// (SidebarOption.symbol); a dossier's folder; an
         /// author's, a subject's and the like's (IRInfoField.symbol); a document's page of text; and a
         /// search's magnifying glass, the symbol of the search field it was typed in.
         var symbol: String {

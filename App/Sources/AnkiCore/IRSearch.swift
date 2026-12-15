@@ -2,7 +2,8 @@ import Foundation
 
 /// A search in the browser: the paragraph cards of a list or a page whose Text has the query, as
 /// Anki's search finds them (IRStore.paragraphNotes). Favorites keeps one as its query and the
-/// list or page it was made in (IRFavorite.search), and searches again each time it is opened.
+/// list or page it was made in (IRFavorite.search), and searches again each time it is opened; so
+/// does a Smart Dossier (IRDossier.search), for the documents those paragraph cards are in.
 public struct IRSearch: Codable, Sendable, Hashable {
     public let query: String
     public let scope: Scope

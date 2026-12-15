@@ -223,7 +223,7 @@ struct BrowserView: View {
         }
         // Asks first, as Photos asks before Delete Album; the documents stay, as an album's photos do.
         .alert(
-            "Are you sure you want to delete the dossier “\(browser.dossierToDelete?.name ?? "")”?",
+            Self.deleteQuestion(browser.dossierToDelete, browser),
             isPresented: $browser.dossierToDelete.isPresented,
             presenting: browser.dossierToDelete
         ) { dossier in
@@ -297,6 +297,12 @@ struct BrowserView: View {
             : "Are you sure you want to delete these \(documents.count) documents from your collection?"
     }
 
+    private static func deleteQuestion(_ dossier: IRDossier?, _ browser: BrowserModel) -> String {
+        guard let dossier else { return "" }
+        let kind = dossier.search == nil ? "dossier" : "Smart Dossier"
+        return "Are you sure you want to delete the \(kind) \(browser.quotedName(of: .dossier(dossier.id)))?"
+    }
+
     /// Studies the cards in the study window, which opens or comes to the front.
     private func study(_ source: StudySource) {
         model.study(source)
@@ -342,13 +348,13 @@ struct BrowserView: View {
     }
 
     /// A favorite: a dossier, whose list it shows and which takes titles dropped on it, as its row in
-    /// Dossiers does; an author, subject, classification, website or type, whose list is the documents
+    /// Dossiers does (dossierRow); an author, subject, classification, website or type, whose list is the documents
     /// that have it; or a document, whose page it shows.
     private func favoriteRow(_ item: BrowserModel.SidebarItem) -> some View {
         let name = browser.name(of: item)
-        let dossierID: String? = if case .dossier(let id) = item { id } else { nil }
+        let dossierID: String? = if case .dossier(let id) = item, browser.search(of: item) == nil { id } else { nil }
         return listRow(
-            Label(name, systemImage: item.symbol)
+            Label(name, systemImage: browser.symbol(of: item))
                 .lineLimit(1)
                 .help(name),
             .init(item: item, inFavorites: true))
@@ -357,24 +363,26 @@ struct BrowserView: View {
 
     /// A dossier, which takes titles dropped on it from a list's documents (as
     /// Music's playlists take songs); just made or being renamed, a field with its name selected.
-    /// With a folder, as a folder of one's own has in Finder's sidebar, and as New Dossier has.
+    /// With a folder, as a folder of one's own has in Finder's sidebar, and as New Dossier has. A Smart
+    /// Dossier has a gear on its folder, and takes no titles, as its search finds its documents.
     /// SwiftUI's sidebar shows nothing on a row while something is dragged over it, and has
     /// no way to say where the dragged titles go once dropped; Pilcrow draws nothing of its own.
     private func dossierRow(_ dossier: IRDossier) -> some View {
-        listRow(
+        let item = BrowserModel.SidebarItem.dossier(dossier.id), name = browser.name(of: dossier)
+        return listRow(
             Label {
                 if browser.namingDossier == .init(id: dossier.id, inSidebar: true) {
                     DossierNameField(browser: browser, dossier: dossier) { focus = .list }
                 } else {
-                    Text(dossier.name)
+                    Text(name)
                         .lineLimit(1)
-                        .help(dossier.name)
+                        .help(name)
                 }
             } icon: {
-                Image(systemName: BrowserModel.SidebarItem.dossier(dossier.id).symbol)
+                Image(systemName: browser.symbol(of: item))
             },
-            .init(item: .dossier(dossier.id)))
-        .takesDocuments(into: dossier.id, browser)
+            .init(item: item))
+        .takesDocuments(into: dossier.search == nil ? dossier.id : nil, browser)
     }
 
     static let windowID = "browser"
@@ -389,7 +397,7 @@ private extension View {
     /// A dossier's row in the sidebar takes titles dropped on it, as a copy (dropConfiguration): the
     /// documents stay where they were dragged from. macOS 26's dropDestination(for:isEnabled:action:)
     /// refuses a drop without a configuration; the older dropDestination(for:action:isTargeted:) is
-    /// deprecated. Another row (no dossier) takes none.
+    /// deprecated. Another row (no dossier, or a Smart Dossier) takes none.
     func takesDocuments(into dossierID: String?, _ browser: BrowserModel) -> some View {
         dropDestination(for: DocumentDrag.self, isEnabled: dossierID != nil) { documents, _ in
             if let dossierID { browser.add(documents.map(\.id), to: dossierID) }
@@ -663,7 +671,8 @@ private struct Search: ViewModifier {
 /// (their Tier checked if they have one Tier), Study Next, Postpone
 /// Documents, Unbury Cards, Remove from Dossier and Delete from Collection;
 /// not the items for one document, Open Document, Show Statistics and Set Reminder….
-/// In the More menu of a document's page searched, Add to Favorites adds the search.
+/// In the More menu of a document's page searched, Add to Favorites adds the search, and Save as a
+/// Smart Dossier saves it.
 private struct DocumentMenuItems: View {
     let browser: BrowserModel
     let documentIDs: [String]
@@ -676,9 +685,10 @@ private struct DocumentMenuItems: View {
         let documents = documentIDs.compactMap { id in browser.documents.first { $0.id == id } }
         if !documents.isEmpty {
             // A separator only before a group that has items, as the groups come and go.
-            let dossiers = browser.showsDossiers || !browser.dossiers.isEmpty
+            let dossiers = browser.showsDossiers || !browser.dossiersToAddTo.isEmpty
             if dossiers || browser.showsFavorites {
                 if dossiers { DossierMenuItems(browser: browser, documents: documents) }
+                if browser.canSaveAsSmartDossier(page) { SmartDossierButton(browser: browser, page: page) }
                 if browser.showsFavorites {
                     FavoriteButton(browser: browser, items: page.map { [$0] } ?? documents.map { .document($0.id) })
                 }
@@ -730,7 +740,8 @@ private struct DocumentMenuItems: View {
 /// dossier, an author, a classification, a subject and a type, File ▸ Show
 /// List Statistics, for their documents together; a dossier, File's Rename
 /// Dossier and Delete Dossier, as an album in Photos has Rename Album and
-/// Delete Album. Its name is typed where the menu was opened (DossierNaming).
+/// Delete Album, but a Smart Dossier no Rename Dossier, as its name is its search's; a search, File's Save
+/// as a Smart Dossier. A dossier's name is typed where the menu was opened (DossierNaming).
 private struct ListMenuItems: View {
     let model: CollectionModel
     let browser: BrowserModel
@@ -743,6 +754,7 @@ private struct ListMenuItems: View {
     /// Whether the list has items in the More menu.
     static func apply(to item: BrowserModel.SidebarItem?, _ browser: BrowserModel, _ model: CollectionModel) -> Bool {
         if case .dossier = item { return true }
+        if browser.canSaveAsSmartDossier(item) { return true }
         return model.deck != nil && item?.statisticsSubject != nil || browser.showsFavorites && item?.favorite != nil
     }
 
@@ -757,12 +769,15 @@ private struct ListMenuItems: View {
                 Button("Show List Statistics") { openWindow.statistics(of: subject) }
             }
         }
+        if browser.canSaveAsSmartDossier(item) { SmartDossierButton(browser: browser, page: item) }
         if browser.showsFavorites, item.favorite != nil {
             FavoriteButton(browser: browser, items: [item])
         }
         if case .dossier(let id) = item, let dossier = browser.dossiers.first(where: { $0.id == id }) {
             if model.deck != nil { Divider() }
-            Button("Rename Dossier") { browser.startRenaming(id, inSidebar: inSidebar) }
+            if dossier.search == nil {
+                Button("Rename Dossier") { browser.startRenaming(id, inSidebar: inSidebar) }
+            }
             Button("Delete Dossier") { browser.dossierToDelete = dossier }
         }
     }
@@ -783,7 +798,7 @@ struct DossierMenuItems: View {
 
     var body: some View {
         let ids = documents.map(\.id)
-        let dossiers = browser?.dossiers ?? []
+        let dossiers = browser?.dossiersToAddTo ?? []
         let showsDossiers = browser?.showsDossiers == true
         if inMenuBar {
             Button("New Dossier from Selection") { browser?.newDossier(with: ids) }
@@ -809,6 +824,18 @@ struct DossierMenuItems: View {
             Button(dossier.name) { browser?.add(ids, to: dossier.id) }
                 .disabled(ids.isEmpty)
         }
+    }
+}
+
+/// Save as a Smart Dossier, for a search's page (File, More) or a saved search in Favorites: a dossier of
+/// the documents the search finds. Left out of the context menus and the More menu, and dimmed in File,
+/// for any other page and while Settings ▸ Sidebar hides Dossiers.
+struct SmartDossierButton: View {
+    let browser: BrowserModel?
+    let page: BrowserModel.SidebarItem?
+
+    var body: some View {
+        Button("Save as a Smart Dossier") { if let page { browser?.saveAsSmartDossier(page) } }
     }
 }
 

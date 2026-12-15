@@ -645,12 +645,30 @@ final class BrowserModel {
     /// A row's name: a dossier's, an author's or the like's, a document's title, or a row's at the top.
     func name(of item: SidebarItem) -> String {
         switch item {
-        case .dossier(let id): dossiers.first { $0.id == id }?.name ?? ""
+        case .dossier(let id): dossiers.first { $0.id == id }.map(name) ?? ""
         case .info(_, let name): name
         case .document(let id): documents.first { $0.id == id }?.title ?? ""
         case .search(let query, let page): "“\(query)” in \(name(of: page))"
         case .today, .recentlyStudied, .bookmarks, .reminders, .collection, .tiers: SidebarOption(item)?.title ?? ""
         }
+    }
+    /// A dossier's name; a Smart Dossier's is its search's, as the search's page has it, with the name the
+    /// page searched has now, while that page is there.
+    func name(of dossier: IRDossier) -> String {
+        guard let favorite = dossier.search.map(IRFavorite.search), isThere(SidebarItem(favorite)) else { return dossier.name }
+        return name(of: SidebarItem(favorite))
+    }
+    /// A row's name in a sentence, in quotation marks; a Smart Dossier's has them, around its query.
+    func quotedName(of item: SidebarItem) -> String {
+        search(of: item) == nil ? "“\(name(of: item))”" : name(of: item)
+    }
+    /// A Smart Dossier's search; none for any other row.
+    func search(of item: SidebarItem) -> IRSearch? {
+        if case .dossier(let id) = item { dossiers.first { $0.id == id }?.search } else { nil }
+    }
+    /// A row's symbol: a Smart Dossier's folder with a gear, or the item's (SidebarItem.symbol).
+    func symbol(of item: SidebarItem) -> String {
+        search(of: item) == nil ? item.symbol : "folder.badge.gearshape"
     }
     /// Whether the middle column has a selection, for Edit ▸ Deselect All.
     var canDeselect: Bool { !selectedParagraphRows.isEmpty }
@@ -732,22 +750,12 @@ final class BrowserModel {
                 show([], sortedBy: [])
                 return
             }
-            // Today's queue changes with the clock too, as learning cards fall due, so it is read whenever
-            // it is shown; for every other list only as its row in the sidebar shows the day it is for. While
-            // a list of cards is studied, only if it is the list chosen and was never read.
-            if let deckID, readsToday && (item == .today || todayRevision != revision) || item == .today && today == nil {
-                today = try await inBackground { try store.today(deckID: deckID) }
-                todayRevision = revision
-                scheduleTiers()
-            }
+            try await readToday(for: item, from: store)
             if listedPosition == position, reads[item] != nil { return }
-            var read = reads[item]
-            if read == nil { read = try await self.read(item, from: store) }
-            guard let read else { return }
+            guard let read = try await keptRead(item, from: store) else { return }
             let shown = position.query.isEmpty ? read : try await searched(read, of: item, for: position.query, from: store)
             let sort = paragraphSort(of: item), rows = await paragraphRows(of: shown.list, sortedBy: sort)
             guard listPosition == position else { return }
-            if item != .today { reads[item] = read }
             if listedPosition != position {
                 // Another search of the same list keeps what is selected where it still is, as typing in
                 // Music's search field keeps the song selected; another list starts with nothing selected.
@@ -793,6 +801,31 @@ final class BrowserModel {
         }
     }
 
+    /// Reads Today's queue for a list. It changes with the clock too, as learning cards fall due, so it is
+    /// read whenever Today is shown, or a Smart Dossier of a search of it; for every other list only as its
+    /// row in the sidebar shows the day it is for. While a list of cards is studied, only if the list is
+    /// made from it and it was never read.
+    private func readToday(for item: SidebarItem, from store: IRStore) async throws {
+        let shown = isFromToday(item)
+        guard let deckID, readsToday && (shown || todayRevision != revision) || shown && today == nil else { return }
+        today = try await inBackground { try store.today(deckID: deckID) }
+        todayRevision = revision
+        scheduleTiers()
+    }
+
+    /// Whether a row's list is made from Today's queue: Today's, or a Smart Dossier's of a search of it.
+    private func isFromToday(_ item: SidebarItem) -> Bool {
+        if let search = search(of: item) { isFromToday(SidebarItem(search.scope)) } else { item == .today }
+    }
+
+    /// A row's list as it was read since anything it is read from changed (reads), else read now.
+    private func keptRead(_ item: SidebarItem, from store: IRStore) async throws -> ListRead? {
+        if let read = reads[item] { return read }
+        let read = try await read(item, from: store)
+        if !isFromToday(item) { reads[item] = read }
+        return read
+    }
+
     /// Reads a sidebar row's list; none for Today, with no deck to read it from or not read yet.
     private func read(_ item: SidebarItem, from store: IRStore) async throws -> ListRead? {
         switch item {
@@ -812,7 +845,9 @@ final class BrowserModel {
             }
             bookmarks = read.0
             return ListRead(list: read.2, titles: Self.documents(of: read.2, in: read.1, withNone: false))
-        case .reminders, .dossier, .info:
+        case .reminders, .dossier, .info, .document:
+            // A document's is never shown, as its page is in place of a list: a Smart Dossier of a search of
+            // the page reads it.
             return try await read(of: ownDocuments(of: item, from: store) ?? [], from: store)
         case .collection:
             let all = documents
@@ -821,9 +856,8 @@ final class BrowserModel {
         case .tiers:
             let all = documents
             return ListRead(tiers: try await inBackground { try store.tiers(of: all) })
-        case .document, .search:
-            // Never read as a list: a document's page is shown in place of one, and a search's page is
-            // its page searched (listPosition).
+        case .search:
+            // Never read as a list: a search's page is its page searched (listPosition).
             return nil
         }
     }
@@ -839,9 +873,16 @@ final class BrowserModel {
         return ListRead(list: found, titles: Self.documents(of: found, in: read.titles, withNone: false))
     }
 
+    /// The documents a search finds a paragraph card in, as its page lists them: a Smart Dossier's.
+    private func documents(foundBy search: IRSearch, from store: IRStore) async throws -> [IRDocument] {
+        let page = SidebarItem(search.scope)
+        guard let read = try await keptRead(page, from: store) else { return [] }
+        return try await searched(read, of: page, for: search.query, from: store).titles
+    }
+
     /// The documents of a list made of documents chosen for it: Reminders', a dossier's in its own
-    /// order, an author's or the like; Reminders' and an author's in the order they were imported, as
-    /// in Collection. None for any other list.
+    /// order or its search's, an author's or the like, or a document's one; Reminders' and an author's
+    /// in the order they were imported, as in Collection. None for any other list.
     private func ownDocuments(of item: SidebarItem, from store: IRStore) async throws -> [IRDocument]? {
         switch item {
         case .reminders:
@@ -851,11 +892,14 @@ final class BrowserModel {
                 return all.filter { ids.contains($0.id) }
             }
         case .dossier(let id):
+            if let search = search(of: item) { return try await documents(foundBy: search, from: store) }
             let ids = dossiers.first { $0.id == id }?.documents ?? []
             return ids.compactMap { id in documents.first { $0.id == id } }
         case .info(let field, let name):
             return documents.filter { $0.values(of: field).contains(name) }
-        case .today, .recentlyStudied, .bookmarks, .collection, .tiers, .document, .search:
+        case .document(let id):
+            return documents.filter { $0.id == id }
+        case .today, .recentlyStudied, .bookmarks, .collection, .tiers, .search:
             return nil
         }
     }
@@ -870,9 +914,7 @@ final class BrowserModel {
         switch page {
         case .collection:
             ids = nil
-        case .document(let id):
-            ids = [id]
-        case .reminders, .dossier, .info:
+        case .reminders, .dossier, .info, .document:
             guard let own = try await ownDocuments(of: page, from: store), !own.isEmpty else { return nil }
             ids = own.map(\.id)
         case .today, .recentlyStudied, .bookmarks, .tiers, .search:
@@ -1543,6 +1585,29 @@ final class BrowserModel {
         startRenaming(dossier.id, inSidebar: inSidebar)
     }
 
+    /// Whether Save as a Smart Dossier applies: the page is a search, and the sidebar shows Dossiers.
+    func canSaveAsSmartDossier(_ page: SidebarItem?) -> Bool {
+        if case .search = page { showsDossiers } else { false }
+    }
+
+    /// Save as a Smart Dossier: a dossier of the documents the search finds, searched again each time it is
+    /// opened, after the other dossiers, and chosen in the sidebar, as New Dossier's is. Its name is
+    /// the search's, so the same search saved again would be a second one just like it: the first is chosen.
+    func saveAsSmartDossier(_ page: SidebarItem) {
+        guard canSaveAsSmartDossier(page), case .search(let search) = page.favorite else { return }
+        let saved = dossiers.first { $0.search == search }
+        let dossier = saved ?? IRDossier(name: name(of: page), search: search)
+        if saved == nil {
+            dossiers.append(dossier)
+            saveDossiers()
+        }
+        selection = .dossier(dossier.id)
+        path = []
+    }
+
+    /// The dossiers documents are added to: not the Smart Dossiers, whose documents their searches find.
+    var dossiersToAddTo: [IRDossier] { dossiers.filter { $0.search == nil } }
+
     /// Names the dossier; an empty name leaves it as it was.
     func rename(_ id: String, to name: String) {
         let name = name.trimmed
@@ -1561,7 +1626,7 @@ final class BrowserModel {
 
     /// Adds documents to the dossier, after those it has; one it has already stays where it is.
     func add(_ documentIDs: [String], to id: String) {
-        guard let index = dossiers.firstIndex(where: { $0.id == id }) else { return }
+        guard let index = dossiers.firstIndex(where: { $0.id == id && $0.search == nil }) else { return }
         let new = documentIDs.filter { documentID in
             !dossiers[index].documents.contains(documentID) && documents.contains { $0.id == documentID }
         }
@@ -1571,11 +1636,14 @@ final class BrowserModel {
         if listed == .dossier(id) { Task { await loadList() } }
     }
 
-    /// The dossier the list shows, for Rename Dossier, Delete Dossier and Remove from Dossier.
+    /// The dossier the list shows, for Delete Dossier and Remove from Dossier.
     var listedDossier: IRDossier? {
         guard case .dossier(let id) = listed else { return nil }
         return dossiers.first { $0.id == id }
     }
+
+    /// The dossier Rename Dossier names: the list's, but not a Smart Dossier, whose name is its search's.
+    var dossierToRename: IRDossier? { listedDossier.flatMap { $0.search == nil ? $0 : nil } }
 
     /// Where a dossier's name is typed, in a field with the name selected: in
     /// its row, for the sidebar's own + and context menus, as Reminders renames
@@ -1631,6 +1699,22 @@ final class BrowserModel {
             path.removeSubrange(page...)
         }
         await loadList()
+    }
+
+    /// A subject's statistics, as IRStore has them; a Smart Dossier's, of the documents its search finds now.
+    func statistics(of subject: IRStatisticsSubject) async throws -> IRStatistics? {
+        guard let store else { return nil }
+        if case .dossier(let id) = subject {
+            // A Statistics window may be restored before the browser has read the dossiers.
+            try await readChanges(store)
+            let item = SidebarItem.dossier(id)
+            if search(of: item) != nil {
+                try await readToday(for: item, from: store)
+                let own = try await ownDocuments(of: item, from: store) ?? [], name = name(of: item)
+                return try await inBackground { try store.statistics(of: own, name: name, onlyTheirCards: true) }
+            }
+        }
+        return try await inBackground { try store.statistics(of: subject) }
     }
 
     // MARK: - Favorites
@@ -1820,8 +1904,7 @@ final class BrowserModel {
         guard let cards = shownCards?.filter(choice.includes) else { return nil }
         let name = switch list {
         case .list(.today), .list(.recentlyStudied), .list(.bookmarks), .list(.reminders), .list(.search): name(of: list.item)
-        case .list(let item): "“\(name(of: item))”"
-        case .document(let id): "“\(name(of: .document(id)))”"
+        case .list, .document: quotedName(of: list.item)
         }
         let title = switch choice {
         case .all: "all the cards of \(name)"

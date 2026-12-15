@@ -635,18 +635,30 @@ private struct BrowserToolbar: ViewModifier {
 /// on a saved search's page, it searches that page again. The field is dimmed on Tiers, which lists
 /// documents, not paragraph cards (Search fields: "if search isn't available, consider disabling the
 /// field"). Esc, or the field's clear button, goes back to the page whole (BrowserModel.query).
+///
+/// The field keeps the text being typed, and the pages follow once it has it. Bound to the pages' query
+/// itself, the field was given the text from before each key as the window redrew, then the new text, which
+/// left the insertion point at the end (macOS 27).
 private struct Search: ViewModifier {
-    @Bindable var browser: BrowserModel
+    let browser: BrowserModel
 
     /// Whether the pages are enabled, as the window has it.
     @Environment(\.isEnabled) private var isEnabled
+    /// The field's text: the query of the page shown, and what is typed over it.
+    @State private var text = ""
 
     func body(content: Content) -> some View {
         content
             // Only the search field is dimmed on Tiers: the pages keep the window's state.
             .environment(\.isEnabled, isEnabled)
-            .searchable(text: $browser.query, placement: .toolbar)
+            .searchable(text: $text, placement: .toolbar)
             .disabled(!browser.canSearch)
+            // What the page takes: spaces alone don't open a search, and leave the field empty.
+            .onChange(of: text) {
+                browser.query = text
+                text = browser.query
+            }
+            .onChange(of: browser.query) { text = browser.query }
     }
 }
 

@@ -16,6 +16,9 @@ final class BrowserWindow {
     private let preview: PreviewPane
     private let outer: Widget
     private let inner: Widget
+    /// The search field (BrowserView's Search): in the header bar at its end, always there, as GNOME
+    /// lets an app keep it when search matters to it, and dimmed on Tiers.
+    private let searchEntry: Widget
     private var sidebarRows: [(Widget, BrowserModel.SidebarRow?)] = []
     private var updatingSidebar = false
     private var shownSidebar = ""
@@ -36,8 +39,15 @@ final class BrowserWindow {
         gtk_header_bar_pack_start(pl_headerbar(header), Gtk.button(icon: "document-open-symbolic", tooltip: "Import Document…", action: "app.import-document"))
         gtk_header_bar_pack_start(pl_headerbar(header), Gtk.button(icon: "insert-link-symbolic", tooltip: "Import from URL…", action: "app.import-url"))
         let more = Gtk.button(icon: "view-more-symbolic", tooltip: "More")
+        searchEntry = gtk_search_entry_new()
+        gtk_search_entry_set_placeholder_text(pl_searchentry(searchEntry), "Search")
+        gtk_widget_set_size_request(searchEntry, 220, -1)
+        // At the end: Get Info, More, the preview's button, then the search field, as the Mac's toolbar
+        // has them (BrowserToolbar, Search).
+        gtk_header_bar_pack_end(pl_headerbar(header), searchEntry)
         gtk_header_bar_pack_end(pl_headerbar(header), Gtk.button(icon: "sidebar-show-right-symbolic", tooltip: "Show or Hide Preview", action: "app.toggle-preview"))
         gtk_header_bar_pack_end(pl_headerbar(header), more)
+        gtk_header_bar_pack_end(pl_headerbar(header), Gtk.button(icon: "help-about-symbolic", tooltip: "Get Info", action: "app.get-info"))
         gtk_window_set_titlebar(pl_window(window), header)
 
         sidebar = gtk_list_box_new()
@@ -71,6 +81,15 @@ final class BrowserWindow {
         onSignalPress(click) { [weak self] x, y in self?.sidebarMenu(x, y) }
         gtk_widget_add_controller(sidebar, pl_controller(click.raw))
         onSignal(more, "clicked") { [weak self] in self?.moreMenu(more) }
+        // Typing in the window starts a search, as GNOME's search does ("type to search").
+        gtk_search_entry_set_key_capture_widget(pl_searchentry(searchEntry), window)
+        onSignal(searchEntry, "search-changed") { [weak self] in self?.searchChanged() }
+        // Esc empties the field, which goes back to the page searched (BrowserModel.query).
+        onSignal(searchEntry, "stop-search") { [weak self] in
+            guard let self else { return }
+            gtk_editable_set_text(pl_editable(self.searchEntry), "")
+            self.searchChanged()
+        }
 
         onSignal(window, "notify::is-active") { [weak self] _ in
             guard let self, gtk_window_is_active(pl_window(self.window)) != 0 else { return }
@@ -107,8 +126,33 @@ final class BrowserWindow {
                 gtk_widget_set_visible(self.preview.widget, shows ? 1 : 0)
             }
         }
+        observe { [weak self] in self?.updateSearch() }
         page.start(browser)
         preview.start(browser)
+    }
+
+    // MARK: Search
+
+    /// The field's text to the model: typing opens a search's page, emptying it goes back.
+    private func searchChanged() {
+        let text = Gtk.entryText(searchEntry)
+        if text != browser.query { browser.query = text }
+    }
+
+    /// The model's query to the field: another page's, or none, as pages open and close.
+    private func updateSearch() {
+        let query = browser.query
+        Gtk.enable(searchEntry, browser.canSearch)
+        if Gtk.entryText(searchEntry) != query {
+            gtk_editable_set_text(pl_editable(searchEntry), query)
+            gtk_editable_set_position(pl_editable(searchEntry), -1)
+        }
+    }
+
+    /// Ctrl+F: the keyboard to the search field.
+    func startSearch() {
+        present()
+        gtk_widget_grab_focus(searchEntry)
     }
 
     // MARK: Sidebar
@@ -279,7 +323,7 @@ final class BrowserWindow {
 
     /// The header bar's More menu: the page's document's commands, or the list's (BrowserToolbar's more).
     private func moreMenu(_ button: Widget) {
-        let menu = browser.pageDocumentID.map { ContextMenu.forDocuments([$0]) }
+        let menu = browser.pageDocumentID.map { ContextMenu.forDocuments([$0], page: browser.shownPage) }
             ?? browser.listedPage.flatMap { ContextMenu.forList($0, inSidebar: false) }
         guard let menu else { return }
         ContextMenu.show(menu, at: button, Double(gtk_widget_get_width(button)) / 2, Double(gtk_widget_get_height(button)))

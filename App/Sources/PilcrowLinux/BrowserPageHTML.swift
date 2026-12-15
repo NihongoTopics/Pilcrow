@@ -66,6 +66,7 @@ button:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 50%, 
 #status { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column;
   color: var(--dim); pointer-events: none; text-align: center; padding: 20px; }
 #status h2 { color: var(--fg); margin: 6px 0; font-size: 14pt; }
+#status .statusicon { opacity: .5; margin-bottom: 18px; }
 .spinner { width: 24px; height: 24px; border: 3px solid var(--line); border-top-color: var(--dim); border-radius: 50%;
   animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -94,6 +95,8 @@ const post = m => window.webkit.messageHandlers.browser.postMessage(JSON.stringi
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[c]);
 const colors = ["#3584e4", "#ff7800", "#2ec27e"], gray = "#9a9996";
+// A magnifying glass, large and faint, as a status page's icon.
+const searchIcon = `<svg class="statusicon" viewBox="0 0 16 16" width="96" height="96"><path fill="currentColor" d="M6.5 1a5.5 5.5 0 0 1 4.383 8.823l3.896 3.9a.75.75 0 0 1-1.061 1.06l-3.895-3.9A5.5 5.5 0 1 1 6.5 1m0 1.5a4 4 0 1 0 0 8 4 4 0 0 0 0-8"/></svg>`;
 const plural = (n, w, ws) => n.toLocaleString() + " " + (n === 1 ? w : (ws || w + "s"));
 
 // A column starts at least as wide as its heading (with room for the sort mark), as the Mac
@@ -123,6 +126,7 @@ const app = {
     const status = $("status");
     if (state.error) status.innerHTML = `<h2>${esc(state.error.title)}</h2><div>${esc(state.error.text)}</div>`;
     else if (state.loading) status.innerHTML = `<div class="spinner"></div>`;
+    else if (state.noResults) status.innerHTML = `${searchIcon}<h2>No Results Found</h2><div>Try a different search.</div>`;
     else status.innerHTML = "";
   },
 

@@ -65,12 +65,12 @@ enum Commands {
         actions.add("toggle-favorite", enabled: { browser?.shownPage != nil && browser?.showsFavorites == true }) {
             if let page = browser?.shownPage { browser?.toggleFavorites([page]) }
         }
-        actions.add("get-info", enabled: { review.map { $0.irCard != nil } ?? !selected.isEmpty }) {
+        // On a search's page, for the search (BrowserModel.getInfo()).
+        actions.add("get-info", enabled: { review.map { $0.irCard != nil } ?? (browser?.canGetInfo == true) }) {
             if let review {
                 Task { await review.getInfo() }
             } else if let browser {
-                let documents = selected
-                Task { await browser.getInfo(documents) }
+                Task { await browser.getInfo() }
             }
         }
         actions.add("make-missing-cards", enabled: { browser?.canMakeMissingCards == true }) {
@@ -108,6 +108,8 @@ enum Commands {
             if let window = App.shared.activeWindow { gtk_window_close(window) }
         }
         // Edit
+        // Ctrl+F, GNOME's shortcut for search: the keyboard to the browser's search field.
+        actions.add("search", ["<Control>f"], enabled: { browser?.canSearch == true }) { BrowserWindow.shared.startSearch() }
         actions.add("deselect-all", ["<Shift><Control>a"], enabled: { browser?.canDeselect == true }) { browser?.deselect() }
         for item in ParagraphItem.allCases {
             actions.add(item.action, enabled: { item.applies(review) }) { item.run(review) }

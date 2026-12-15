@@ -382,6 +382,8 @@ enum DialogPresenter {
                 Task { await browser.saveInfo(draft) }
             }
         }
+        let searchInfo = browser.searchInfo
+        once("search-\(searchInfo?.id.uuidString ?? "")", searchInfo != nil) { if let searchInfo { SearchInfoDialog.show(searchInfo, over: window) } }
         once("severalDraft", browser.severalInfoDraft != nil) { if let draft = browser.severalInfoDraft { severalInfo(draft) } }
         once("reminder", browser.reminderDraft != nil) { if let draft = browser.reminderDraft { reminder(draft) } }
         once("citations", browser.citationsToExport != nil) {
@@ -660,5 +662,46 @@ extension IRCitation.ReadError {
         case .severalEntries(let count):
             "It has \(count) references. Choose a file with only this document’s reference."
         }
+    }
+}
+
+
+/// Get Info for a search (the Mac app's SearchInfoSheet): its name, and the search Anki makes of it, as
+/// Anki's browser shows it, to be selected or copied and searched for in Anki. Nothing in it is edited,
+/// so it has the header bar's close button alone, as a GNOME dialog that only shows something.
+@MainActor
+enum SearchInfoDialog {
+    static func show(_ info: BrowserModel.SearchInfo, over parent: Widget?) {
+        let browser = BrowserWindow.shared.browser
+        let dialog = adw_dialog_new()!
+        adw_dialog_set_title(dialog, "Get Info")
+        adw_dialog_set_content_width(dialog, 520)
+        let toolbar = adw_toolbar_view_new()!
+        adw_toolbar_view_add_top_bar(pl_toolbarview(toolbar), adw_header_bar_new())
+        let page = adw_preferences_page_new()!
+        let group = adw_preferences_group_new()!
+        adw_preferences_group_set_title(pl_prefgroup(group), Gtk.markup(info.name))
+        if let search = info.search {
+            let row = adw_action_row_new()!
+            adw_preferences_row_set_title(pl_prefrow(row), "Query")
+            adw_action_row_set_subtitle(pl_actionrow(row), Gtk.markup(search))
+            adw_action_row_set_subtitle_selectable(pl_actionrow(row), 1)
+            // Shown as a value, under its name, as libadwaita's property rows show one.
+            gtk_widget_add_css_class(row, "property")
+            let copy = Gtk.button(icon: "edit-copy-symbolic", tooltip: "Copy", classes: ["flat"]) {
+                gdk_clipboard_set_text(gtk_widget_get_clipboard(row), search)
+            }
+            gtk_widget_set_valign(copy, GTK_ALIGN_CENTER)
+            adw_action_row_add_suffix(pl_actionrow(row), copy)
+            adw_preferences_group_add(pl_prefgroup(group), row)
+        } else {
+            adw_preferences_group_set_description(
+                pl_prefgroup(group), Gtk.markup("Anki can’t search for what this page shows, so the search has no query."))
+        }
+        adw_preferences_page_add(pl_prefpage(page), pl_prefgroup(group))
+        adw_toolbar_view_set_content(pl_toolbarview(toolbar), page)
+        adw_dialog_set_child(dialog, toolbar)
+        onSignal(dialog, "closed") { browser.searchInfo = nil }
+        adw_dialog_present(dialog, parent)
     }
 }

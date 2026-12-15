@@ -3,15 +3,15 @@
 This is a first build of Pilcrow for Linux. Please try it on a **copy** of your
 collection, never on the one your Mac uses, until you trust it.
 
-Version 0.3 for Linux is built from Pilcrow 0.3 for the Mac. Its windows follow
+Version 0.4 for Linux is built from Pilcrow 0.4 for the Mac. Its windows follow
 GNOME's style (libadwaita): light or dark as the desktop is set, and the lists,
 statistics and help pages take the same accent color as the buttons.
 
 There are two downloads; pick the one for your computer's processor:
 
-- `pilcrow-0.3-linux-aarch64.tar.gz`: 64-bit ARM, for a Linux virtual machine on
+- `pilcrow-0.4-linux-aarch64.tar.gz`: 64-bit ARM, for a Linux virtual machine on
   an Apple silicon Mac, or an ARM computer.
-- `pilcrow-0.3-linux-x86_64.tar.gz`: Intel or AMD processors.
+- `pilcrow-0.4-linux-x86_64.tar.gz`: Intel or AMD processors.
 
 `uname -m` in a terminal tells which one you have (`aarch64` or `x86_64`).
 
@@ -39,8 +39,8 @@ the lists use.
 
 ```
 cd ~/Downloads
-tar xzf pilcrow-0.3-linux-aarch64.tar.gz
-cd pilcrow-0.3-linux-aarch64
+tar xzf pilcrow-0.4-linux-aarch64.tar.gz
+cd pilcrow-0.4-linux-aarch64
 ```
 
 (Use the x86_64 file name on an Intel or AMD computer.)
@@ -103,6 +103,9 @@ it copies.
 The menus and shortcuts are the Mac's, with Ctrl in place of ⌘ and Alt in place
 of ⌥. Settings (Ctrl+,) and Quit are in the File menu; About Pilcrow is in the
 Help menu. The help (Help ▸ Pilcrow Help) is the Mac's help, so it still says ⌘.
+
+To search a page's paragraph cards, start typing in the browser window or press
+Ctrl+F; Esc clears the search and goes back to the page.
 
 ## 5. What is not there yet
 

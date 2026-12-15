@@ -41,6 +41,7 @@ static inline GtkCheckButton *pl_checkbutton(gpointer p) { return GTK_CHECK_BUTT
 static inline GtkSpinner *pl_spinner(gpointer p) { return GTK_SPINNER(p); }
 static inline GtkMenuButton *pl_menubutton(gpointer p) { return GTK_MENU_BUTTON(p); }
 static inline GtkToggleButton *pl_togglebutton(gpointer p) { return GTK_TOGGLE_BUTTON(p); }
+static inline GtkSearchEntry *pl_searchentry(gpointer p) { return GTK_SEARCH_ENTRY(p); }
 static inline GApplication *pl_gapplication(gpointer p) { return G_APPLICATION(p); }
 static inline GActionMap *pl_actionmap(gpointer p) { return G_ACTION_MAP(p); }
 static inline GAction *pl_action(gpointer p) { return G_ACTION(p); }

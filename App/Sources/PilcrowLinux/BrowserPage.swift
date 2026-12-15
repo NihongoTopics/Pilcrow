@@ -42,7 +42,9 @@ final class BrowserPage {
     private func currentKind() -> Kind {
         guard let browser else { return .none }
         if browser.pageDocumentID != nil { return browser.pageContents == nil ? .none : .page }
-        guard browser.listedPosition == browser.listPosition else { return .none }
+        // Another search of the list keeps the list searched before until the new one is shown
+        // (BrowserModel.loading).
+        guard browser.listedPosition.isPlace(of: browser.listPosition) else { return .none }
         if browser.list != nil {
             switch browser.listView {
             case .paragraphs: return .paragraphs
@@ -70,12 +72,16 @@ final class BrowserPage {
                     study: browser.pageContents == nil ? nil : browser.studyTarget(of: browser.shownDocumentPage ?? .document(id)),
                     clickable: true)
             }
-        } else if browser.listedPosition == browser.listPosition, browser.list != nil || browser.tiers != nil {
+        } else if browser.listedPosition.isPlace(of: browser.listPosition), browser.list != nil || browser.tiers != nil {
             state["header"] = header(
                 browser.listTitle, subtitle: [], leeches: 0,
                 study: browser.list != nil ? browser.studyTarget(of: browser.listedPage ?? .today) : nil, clickable: false)
         }
         state["table"] = table(kind)
+        // A search with nothing found says so over where the rows would be, as an Adwaita status page.
+        if kind == .page ? browser.pageFindsNothing : kind != .none && browser.listFindsNothing {
+            state["noResults"] = true
+        }
         if kind == .tiers, let schedule = browser.tierSchedule {
             state["chart"] = TierChartData.make(
                 schedule, titles: Dictionary(browser.documents.map { ($0.id, $0.title) }) { first, _ in first },

@@ -10,6 +10,8 @@ import Observation
 final class ContextMenu {
     private static let shared = ContextMenu()
     private var documents: [IRDocument] = []
+    /// The page Add to Favorites adds in place of the documents: a document's page searched (More).
+    private var page: BrowserModel.SidebarItem?
     private var item: BrowserModel.SidebarItem?
     private var items: [BrowserModel.SidebarItem] = []
     private var row: BrowserModel.ParagraphRow?
@@ -26,7 +28,7 @@ final class ContextMenu {
         actions.add("ctx-new-dossier") { browser.newDossier(with: documents.map(\.id)) }
         actions.add("ctx-new-dossier-sidebar") { browser.newDossier(inSidebar: true) }
         actions.add("ctx-add-to-dossier") { id in browser.add(documents.map(\.id), to: id) }
-        actions.add("ctx-favorite-documents") { browser.toggleFavorites(documents.map { .document($0.id) }) }
+        actions.add("ctx-favorite-documents") { browser.toggleFavorites(favoriteItems) }
         actions.add("ctx-favorite-items") { browser.toggleFavorites(shared.items) }
         actions.add("ctx-open") { name in
             guard let id = documents.first?.id,
@@ -76,11 +78,18 @@ final class ContextMenu {
 
     // MARK: Building the menus
 
-    /// For documents: the documents' commands.
-    static func forDocuments(_ ids: [String]) -> OpaquePointer? {
+    /// What Add to Favorites adds: the page, if one was given, else the documents.
+    private static var favoriteItems: [BrowserModel.SidebarItem] {
+        shared.page.map { [$0] } ?? documents.map { .document($0.id) }
+    }
+
+    /// For documents: the documents' commands. In the More menu of a document's page searched, Add to
+    /// Favorites adds the search (`page`).
+    static func forDocuments(_ ids: [String], page: BrowserModel.SidebarItem? = nil) -> OpaquePointer? {
         let documents = ids.compactMap { id in browser.documents.first { $0.id == id } }
         guard !documents.isEmpty else { return nil }
         shared.documents = documents
+        shared.page = page
         shared.row = nil
         return documentMenu(nil)
     }
@@ -91,6 +100,7 @@ final class ContextMenu {
         let documents = ids.compactMap { id in browser.documents.first { $0.id == id } }
         guard !documents.isEmpty else { return nil }
         shared.documents = documents
+        shared.page = nil
         shared.row = rows.count == 1 && rows[0].isStudiable ? rows[0] : nil
         return documentMenu(shared.row)
     }
@@ -113,7 +123,7 @@ final class ContextMenu {
                 }
             }
             if browser.showsFavorites {
-                menu.item(FavoriteCommand.title(browser, documents.map { .document($0.id) }), "ctx-favorite-documents")
+                menu.item(FavoriteCommand.title(browser, favoriteItems), "ctx-favorite-documents")
             }
             if dossiers || browser.showsFavorites { menu.divider() }
             if documents.count == 1, let document = documents.first {
@@ -150,6 +160,7 @@ final class ContextMenu {
         shared.card = card
         let documents = browser.documents.filter { $0.id == card.card.docID }
         shared.documents = documents
+        shared.page = nil
         shared.row = nil
         let menu = Menu()
         menu.item(browser.bookmarks.contains(card) ? "Remove Bookmark" : "Bookmark Card", "ctx-bookmark-card")

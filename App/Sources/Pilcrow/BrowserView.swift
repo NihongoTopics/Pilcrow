@@ -145,11 +145,6 @@ struct BrowserView: View {
             .navigationSplitViewColumnWidth(ideal: 200, max: 220)
         } detail: {
             DocumentPane(browser: browser, focus: $focus, study: study, toolbar: BrowserToolbar(model: model, browser: browser))
-            // No bar behind the toolbar: a page's header picture goes up under it, as an
-            // artist's picture goes under Music's toolbar and Landmarks' header image "beyond
-            // the top safe area". Nothing scrolls under it: the lists scroll under their
-            // own column headers, below the page's header.
-            .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         }
         // On the split view, not on each page: the field stays, with the keyboard in it, as typing opens a
         // search's page. On a page, each page pushed brings a field of its own, and the keys typed after the
@@ -507,7 +502,14 @@ private struct BrowserToolbar: ViewModifier {
     @Bindable var browser: BrowserModel
 
     func body(content: Content) -> some View {
-        content.toolbar(id: BrowserView.toolbarID) { items }
+        content
+            .toolbar(id: BrowserView.toolbarID) { items }
+            // No bar behind the toolbar: a page's header picture goes up under it, as an
+            // artist's picture goes under Music's toolbar and Landmarks' header image "beyond
+            // the top safe area". Nothing scrolls under it: the lists scroll under their
+            // own column headers, below the page's header. On each page, as the items are: set
+            // on the navigation stack, it reaches only the page at its root (macOS 27).
+            .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
     }
 
     @ToolbarContentBuilder

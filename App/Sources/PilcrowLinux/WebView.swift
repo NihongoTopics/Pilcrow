@@ -22,6 +22,7 @@ final class WebView {
         webkit_settings_set_javascript_can_access_clipboard(settings, 1)
         webkit_settings_set_enable_back_forward_navigation_gestures(settings, 0)
         webkit_settings_set_enable_write_console_messages_to_stdout(settings, ProcessInfo.processInfo.environment["PILCROW_DEBUG"] != nil ? 1 : 0)
+        Theme.attach(view)
         onSignalUInt(widget, "load-changed") { [weak self] event in
             // WEBKIT_LOAD_FINISHED is 3.
             guard event == 3, let self else { return }
@@ -36,6 +37,7 @@ final class WebView {
     }
 
     isolated deinit {
+        Theme.detach(view)
         g_object_unref(widget)
     }
 

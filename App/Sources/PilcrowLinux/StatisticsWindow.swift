@@ -114,18 +114,23 @@ final class StatisticsWindowView {
 <!DOCTYPE html>
 <html><head><meta charset="utf-8">
 <style>
-:root { color-scheme: light dark; --fg: #1e1e1e; --dim: #77767b; --bg: #fafafb; --card: #fff; --line: rgba(0,0,0,.1);
-  --accent: #3584e4; --track: rgba(0,0,0,.08); }
-@media (prefers-color-scheme: dark) { :root { --fg: #fff; --dim: #a0a0a5; --bg: #222226; --card: #2e2e32;
-  --line: rgba(255,255,255,.1); --track: rgba(255,255,255,.12); --accent: #78aeed; } }
-html, body { margin: 0; background: var(--bg); color: var(--fg); font: 10.5pt system-ui, "Cantarell", "Noto Sans", sans-serif;
+:root { color-scheme: light dark; /* libadwaita's window, card and accent colors (light, then dark) */
+  --fg: rgba(0,0,0,.8); --dim: rgba(0,0,0,.55); --bg: #fafafa; --card: #ffffff; --line: rgba(0,0,0,.15);
+  --accent: var(--pl-accent, #3584e4); --track: rgba(0,0,0,.12);
+  --card-shadow: 0 0 0 1px rgba(0,0,0,.03), 0 1px 3px 1px rgba(0,0,0,.07), 0 2px 6px 2px rgba(0,0,0,.03); }
+@media (prefers-color-scheme: dark) { :root { --fg: #ffffff; --dim: rgba(255,255,255,.55); --bg: #242424;
+  --card: rgba(255,255,255,.08); --line: rgba(255,255,255,.15); --track: rgba(255,255,255,.15);
+  --card-shadow: 0 0 0 1px rgba(0,0,6,.36), 0 1px 3px 1px rgba(0,0,6,.36), 0 2px 6px 2px rgba(0,0,6,.18); } }
+html, body { margin: 0; background: var(--bg); color: var(--fg); font: 11pt system-ui, "Cantarell", "Noto Sans", sans-serif;
   -webkit-user-select: none; cursor: default; }
 main { max-width: 640px; margin: 0 auto; padding: 18px 20px 30px; }
-h2 { font-size: 10.5pt; font-weight: 700; margin: 18px 4px 8px; }
-.card { background: var(--card); border-radius: 12px; box-shadow: 0 0 0 1px var(--line), 0 1px 3px rgba(0,0,0,.06); padding: 14px 16px; }
+/* As libadwaita's preferences groups: a heading over a card. */
+h2 { font-size: 11pt; font-weight: 700; margin: 24px 2px 12px; }
+.card { background: var(--card); border-radius: 12px; box-shadow: var(--card-shadow); padding: 14px 16px; }
 .gauge { display: grid; grid-template-columns: max-content 1fr 3.5em; gap: 12px; align-items: center; padding: 5px 0; font-variant-numeric: tabular-nums; }
-.bar { height: 8px; border-radius: 4px; background: var(--track); overflow: hidden; }
-.bar div { height: 100%; background: var(--accent); border-radius: 4px; }
+/* As a GtkLevelBar. */
+.bar { height: 8px; border-radius: 99px; background: var(--track); overflow: hidden; }
+.bar div { height: 100%; background: var(--accent); border-radius: 99px; }
 .num { text-align: right; }
 table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; margin-top: 12px; }
 td, th { text-align: right; padding: 3px 0 3px 12px; font-weight: normal; white-space: nowrap; }
@@ -136,9 +141,13 @@ tr.rule td { border-top: 1px solid var(--line); }
 .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
 svg text { fill: var(--dim); font-size: 8.5pt; }
 .ranges { display: flex; justify-content: center; margin-bottom: 10px; }
-.ranges button { font: inherit; border: 0; padding: 4px 12px; background: var(--track); color: var(--fg); }
+/* Linked toggle buttons, as Adwaita draws them: the one chosen is the darker. */
+.ranges { gap: 1px; }
+.ranges button { font: inherit; font-weight: 700; border: 0; padding: 5px 10px; min-height: 34px; color: var(--fg);
+  background: color-mix(in srgb, currentColor 10%, transparent); }
+.ranges button:hover { background: color-mix(in srgb, currentColor 15%, transparent); }
 .ranges button:first-child { border-radius: 6px 0 0 6px; } .ranges button:last-child { border-radius: 0 6px 6px 0; }
-.ranges button.on { background: var(--accent); color: #fff; }
+.ranges button.on { background: color-mix(in srgb, currentColor 30%, transparent); }
 #line { color: var(--dim); margin-bottom: 8px; font-variant-numeric: tabular-nums; min-height: 1.3em; }
 .empty { text-align: center; padding: 120px 20px; }
 .empty b { display: block; font-size: 16pt; margin-bottom: 8px; }

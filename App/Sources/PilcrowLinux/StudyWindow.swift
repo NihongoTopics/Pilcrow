@@ -2,10 +2,10 @@ import AnkiCore
 import CGtk
 import Foundation
 
-/// The study window (the Mac app's ContentView and ReviewView): the card's page, Flip and the five
-/// answers under it, Infinite Review at the bottom left and the answer timer at the bottom right,
-/// and in the header bar Source Text, the paragraph commands, the format commands, Create and
-/// Bookmark, as the Mac window's toolbar has them.
+/// The study window (the Mac app's ContentView and ReviewView): the card's page; under it a toolbar
+/// with Infinite Review at the start, Flip or the five answers in the middle and the answer timer at
+/// the end; and in the header bar Source Text, the paragraph commands, the format commands, Create
+/// and Bookmark, as the Mac window's toolbar has them.
 @MainActor
 final class StudyWindow {
     static let shared = StudyWindow()
@@ -20,6 +20,7 @@ final class StudyWindow {
     private let answers: Widget
     private let infinite: Widget
     private let timer: Widget
+    private let toolbarView: Widget
     private let bookmarkButton: Widget
     private var shownReview: ObjectIdentifier?
     private var opened = false
@@ -78,40 +79,38 @@ final class StudyWindow {
         gtk_stack_add_named(pl_stack(stack), errorPage, "error")
         gtk_stack_add_named(pl_stack(stack), Gtk.box(GTK_ORIENTATION_VERTICAL), "empty")
 
-        let overlay = gtk_overlay_new()!
-        gtk_overlay_set_child(pl_overlay(overlay), stack)
-
-        flip = Gtk.button("Flip", tooltip: "Space", classes: ["pill"], action: "app.flip")
+        // The card's controls sit in a bar under the page, as libadwaita lays out a view's bottom
+        // toolbar (AdwToolbarView), not floating over the text: Infinite Review at the start,
+        // Flip or the five answers in the middle, the answer timer at the end.
+        flip = Gtk.button("Flip", tooltip: "Space", classes: ["suggested-action"], action: "app.flip")
         var buttons: [Widget] = []
         for answer in Answer.allCases {
-            let button = Gtk.button(answer.title, tooltip: "Key \(answer.rawValue)", classes: ["pill"], action: "app.\(answer.action)")
+            let button = Gtk.button(answer.title, tooltip: "Key \(answer.rawValue)", action: "app.\(answer.action)")
             buttons.append(button)
         }
-        answers = Gtk.box(GTK_ORIENTATION_HORIZONTAL, spacing: 8, buttons)
+        answers = Gtk.box(GTK_ORIENTATION_HORIZONTAL, spacing: 6, buttons)
         gtk_box_set_homogeneous(pl_box(answers), 1)
-        let controls = Gtk.box(GTK_ORIENTATION_HORIZONTAL, spacing: 0, [flip, answers], classes: ["pilcrow-answers"])
-        gtk_widget_set_halign(controls, GTK_ALIGN_CENTER)
-        gtk_widget_set_valign(controls, GTK_ALIGN_END)
-        gtk_widget_set_margin_bottom(controls, 16)
-        gtk_overlay_add_overlay(pl_overlay(overlay), controls)
+        let controls = Gtk.box(GTK_ORIENTATION_HORIZONTAL, spacing: 0, [flip, answers])
 
         infinite = gtk_toggle_button_new()
         gtk_button_set_label(pl_button(infinite), "∞")
         gtk_widget_set_tooltip_text(infinite, "Infinite Review")
         gtk_actionable_set_action_name(OpaquePointer(infinite), "app.infinite-review")
-        gtk_widget_add_css_class(infinite, "circular")
-        gtk_widget_add_css_class(infinite, "pilcrow-infinite")
-        gtk_widget_set_halign(infinite, GTK_ALIGN_START)
-        gtk_widget_set_valign(infinite, GTK_ALIGN_END)
-        Gtk.setMargins(infinite, 0, 0, 16, 16)
-        gtk_overlay_add_overlay(pl_overlay(overlay), infinite)
 
-        timer = Gtk.label("", classes: ["pilcrow-timer", "numeric"])
-        gtk_widget_set_halign(timer, GTK_ALIGN_END)
-        gtk_widget_set_valign(timer, GTK_ALIGN_END)
-        Gtk.setMargins(timer, 0, 16, 16, 0)
-        gtk_overlay_add_overlay(pl_overlay(overlay), timer)
-        gtk_window_set_child(pl_window(window), overlay)
+        timer = Gtk.label("", classes: ["dim-label", "numeric"])
+
+        let bar = gtk_center_box_new()!
+        gtk_widget_add_css_class(bar, "toolbar")
+        gtk_center_box_set_start_widget(pl_centerbox(bar), infinite)
+        gtk_center_box_set_center_widget(pl_centerbox(bar), controls)
+        gtk_center_box_set_end_widget(pl_centerbox(bar), timer)
+
+        let view = adw_toolbar_view_new()!
+        adw_toolbar_view_set_content(pl_toolbarview(view), stack)
+        adw_toolbar_view_add_bottom_bar(pl_toolbarview(view), bar)
+        adw_toolbar_view_set_bottom_bar_style(pl_toolbarview(view), ADW_TOOLBAR_RAISED_BORDER)
+        toolbarView = view
+        gtk_window_set_child(pl_window(window), view)
 
         // Space flips and 1–5 answer while the card isn't being edited, as the Mac window's single-key
         // shortcuts; taken before the page sees them.
@@ -149,6 +148,9 @@ final class StudyWindow {
             model.studying = true
         }
         gtk_window_present(pl_window(window))
+        // A window closed while it was the active one can come back still active, with no
+        // notify::is-active to say so; the study commands are then its own at once.
+        if gtk_window_is_active(pl_window(window)) != 0 { Focus.shared.window = .study }
     }
 
     private func closed() {
@@ -235,7 +237,9 @@ final class StudyWindow {
     }
 
     private func setControls(_ shown: Bool, _ review: ReviewModel?) {
-        Gtk.show(infinite, shown)
+        if (adw_toolbar_view_get_reveal_bottom_bars(pl_toolbarview(toolbarView)) != 0) != shown {
+            adw_toolbar_view_set_reveal_bottom_bars(pl_toolbarview(toolbarView), shown ? 1 : 0)
+        }
         Gtk.show(timer, shown && review?.answerTimer != nil)
         if !shown {
             Gtk.show(flip, false)

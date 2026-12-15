@@ -41,6 +41,7 @@ static inline GtkCheckButton *pl_checkbutton(gpointer p) { return GTK_CHECK_BUTT
 static inline GtkSpinner *pl_spinner(gpointer p) { return GTK_SPINNER(p); }
 static inline GtkMenuButton *pl_menubutton(gpointer p) { return GTK_MENU_BUTTON(p); }
 static inline GtkToggleButton *pl_togglebutton(gpointer p) { return GTK_TOGGLE_BUTTON(p); }
+static inline GtkSearchEntry *pl_searchentry(gpointer p) { return GTK_SEARCH_ENTRY(p); }
 static inline GApplication *pl_gapplication(gpointer p) { return G_APPLICATION(p); }
 static inline GActionMap *pl_actionmap(gpointer p) { return G_ACTION_MAP(p); }
 static inline GAction *pl_action(gpointer p) { return G_ACTION(p); }
@@ -59,6 +60,8 @@ static inline GtkCheckButton *pl_check(gpointer p) { return GTK_CHECK_BUTTON(p);
 static inline GtkDropDown *pl_dropdown(gpointer p) { return GTK_DROP_DOWN(p); }
 static inline GtkPopover *pl_popover(gpointer p) { return GTK_POPOVER(p); }
 static inline GtkScrolledWindow *pl_scrolled(gpointer p) { return GTK_SCROLLED_WINDOW(p); }
+static inline GtkStyleProvider *pl_styleprovider(gpointer p) { return GTK_STYLE_PROVIDER(p); }
+static inline GtkCenterBox *pl_centerbox(gpointer p) { return GTK_CENTER_BOX(p); }
 static inline GtkOverlay *pl_overlay(gpointer p) { return GTK_OVERLAY(p); }
 static inline GtkGrid *pl_grid(gpointer p) { return GTK_GRID(p); }
 static inline GtkSpinButton *pl_spin(gpointer p) { return GTK_SPIN_BUTTON(p); }

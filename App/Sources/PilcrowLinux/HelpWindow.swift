@@ -32,7 +32,7 @@ final class HelpWindowView {
           if (window.top !== window || document.getElementById("pilcrow-linux-note")) return;
           const note = document.createElement("p");
           note.id = "pilcrow-linux-note";
-          note.style.cssText = "background:rgba(53,132,228,.12);border-radius:8px;padding:8px 12px;font-size:.9em;margin:0 0 1.2em";
+          note.style.cssText = "background:color-mix(in srgb, var(--pl-accent, #3584e4) 12%, transparent);border-radius:12px;padding:8px 12px;font-size:.9em;margin:0 0 1.2em";
           note.textContent = "This help was written for the Mac. On Linux, ⌘ is Ctrl and ⌥ is Alt; Settings (Ctrl+,) and Quit "
             + "are in the File menu, and About Pilcrow is in the Help menu.";
           const main = document.querySelector("main") || document.body;

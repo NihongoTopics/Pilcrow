@@ -11,7 +11,11 @@ set -euo pipefail
 
 ir=$(cd "$(dirname "$0")/.." && pwd)
 arch=${1:-$(uname -m)}
-release=0.2
+# The Mac release this Linux build follows: read from scripts/build-app.sh, and
+# App.version (the About window) has to say the same.
+release=$(sed -n 's/^release=//p' "$ir/scripts/build-app.sh")
+grep -q "static let version = \"$release\"" "$ir/App/Sources/PilcrowLinux/App.swift" \
+  || { echo "App.version in App/Sources/PilcrowLinux/App.swift is not $release." >&2; exit 1; }
 case "$arch" in
   x86_64) binary="$ir/App/.build/release/PilcrowLinux" ;;
   aarch64|arm64) arch=aarch64; binary="$ir/App/.build-aarch64/release/PilcrowLinux" ;;

@@ -229,6 +229,7 @@ final class CollectionModel {
                 try backend.openCollection(at: collection)
                 // Cards left in the Custom Study Session (if Pilcrow stopped while studying a list) go home.
                 try ReviewSession(backend: backend).emptyCustomStudy()
+                try store.setUpNotetypes()
                 return (try IRDecks.ensure(backend), try backend.schedTimingToday().daysElapsed)
             }
             self.backend = backend

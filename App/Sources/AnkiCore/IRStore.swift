@@ -832,10 +832,45 @@ public final class IRStore: Sendable {
             : kind == .multipleChoice ? "{{Question}}<hr>{{Choices}}" : template["qfmt"]
         notetype["tmpls"] = [template]
         notetype["name"] = name
-        // The sort field is the first field, as the add-on leaves it (Anki's default): DocId for IR2 Paragraph.
         notetype["sortf"] = 0
-        let json = try JSONSerialization.data(withJSONObject: notetype)
+        let json = try JSONSerialization.data(withJSONObject: Self.searchingText(notetype) ?? notetype)
         return try backend.addNotetypeLegacy(.with { $0.json = json }).id
+    }
+
+    /// Gives every note type of the collection the settings Pilcrow's search relies on (searchingText),
+    /// writing only those that differ. Run as the collection opens, which it also does after Copy PBIR
+    /// Decks: note types copied from Anki, or made by an earlier Pilcrow, have Anki's own settings.
+    public func setUpNotetypes() throws {
+        for entry in try backend.getNotetypeNames().entries {
+            let json = try backend.getNotetypeLegacy(.with { $0.ntid = entry.id }).json
+            guard let notetype = try JSONSerialization.jsonObject(with: json) as? [String: Any],
+                let changed = Self.searchingText(notetype)
+            else { continue }
+            _ = try backend.updateNotetypeLegacy(.with {
+                $0.json = try JSONSerialization.data(withJSONObject: changed)
+                // The templates stay as they are, whatever Anki's checks would say of them.
+                $0.skipChecks = true
+            })
+        }
+    }
+
+    /// The note type with every field but Text left out of Anki's unqualified searches (Anki's Exclude
+    /// from unqualified searches), and, for IR2 Paragraph, Text as its sort field, which Anki keeps
+    /// and searches without its HTML, so a search finds H<sub>2</sub>O as H2O; nil if it is so already.
+    private static func searchingText(_ notetype: [String: Any]) -> [String: Any]? {
+        guard var fields = notetype["flds"] as? [[String: Any]] else { return nil }
+        var (changed, differs) = (notetype, false)
+        for index in fields.indices {
+            let excluded = fields[index]["name"] as? String != "Text"
+            guard fields[index]["excludeFromSearch"] as? Bool != excluded else { continue }
+            (fields[index]["excludeFromSearch"], differs) = (excluded, true)
+        }
+        changed["flds"] = fields
+        if notetype["name"] as? String == paragraphType, let text = fields.firstIndex(where: { $0["name"] as? String == "Text" }),
+            notetype["sortf"] as? Int != text {
+            (changed["sortf"], differs) = (text, true)
+        }
+        return differs ? changed : nil
     }
 }
 

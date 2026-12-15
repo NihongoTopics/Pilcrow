@@ -23,19 +23,20 @@ public struct IRSearch: Codable, Sendable, Hashable {
 extension IRStore {
     /// The search for the paragraph cards whose Text has each word of the text, in any order; with
     /// documents' IDs, those documents' alone, as Anki searches for several of them (search(forCardsOf:)),
-    /// or every document's without. A field term is Anki's only way to search one field, and
-    /// it takes a whole field, so each word has a term of its own, `"Text:*word*"`, as Anki's own
+    /// or every document's without. Each word is an unqualified term of its own, quoted, as Anki's
     /// search for several words finds them all, anywhere: its case ignored, `*` standing for any
-    /// characters and `_` for one. The Text is the paragraph's HTML, so the search finds the HTML's
-    /// words too. Written as Anki's browser shows a search once it is made (build_search_string), so
-    /// Get Info shows it as Anki would.
+    /// characters and `_` for one. Anki looks for it in the Text's HTML and, as Text is the sort field,
+    /// in the Text without it; the other fields are left out (setUpNotetypes). So the search finds
+    /// the HTML's words too. Written as Anki's browser shows a search once it is made
+    /// (build_search_string), so Get Info shows it as Anki would.
     public func search(forText text: String, inDocuments docIDs: [String]? = nil) throws -> String {
         // Each term quoted: inside quotes, Anki's search takes a quote or a backslash only after a backslash.
         func quoted(_ term: String) -> String {
             "\"" + term.replacing("\\", with: "\\\\").replacing("\"", with: "\\\"") + "\""
         }
         var search = quoted("note:\(Self.paragraphType)")
-        for word in text.split(whereSeparator: \.isWhitespace) { search += " " + quoted("Text:*\(word)*") }
+        // A word's colon, unless after a backslash, would make the part before it the name of a field.
+        for word in text.split(whereSeparator: \.isWhitespace) { search += " " + quoted(String(word)).replacing(":", with: "\\:") }
         if let docIDs {
             let terms = docIDs.map { quoted("DocId:\($0)") }.joined(separator: " OR ")
             search += docIDs.count > 1 ? " (\(terms))" : " " + terms

@@ -239,11 +239,14 @@ check(bookmarks.cards.count == 3 && p1Marked.cards.filter(bookmarks.contains).co
 let bookmarkedList = try store.list(of: listed, onlyTheirCards: true).bookmarked(bookmarks)
 check(Set(bookmarkedList.paragraphs.map(\.anchor)) == ["p1", "p2"] && bookmarkedList.cards.count == 3
     && bookmarkedList.numbers[bookmarkedList.paragraphs[0].id] != nil, "Bookmarks lists p1 and p2, for the bookmarked cards")
-// Search: the paragraph cards whose Text has each word, in any order, its case ignored, a quote or a backslash
-// taken as it is; another document's, a cloze's and the DocId's don't count.
+// Search: the paragraph cards whose Text has each word, in any order, its case ignored, with or without its HTML,
+// a quote, a backslash, a colon, a minus sign or an "or" taken as it is; another document's, a cloze's and the DocId's
+// don't count.
+let searchedTexts = [
+    ("p1", "<p>The Blue sky.</p>"), ("p2", "<p>Say \"hi\" \\ there.</p>"), ("p3", "<p>H<sub>2</sub>O or R&amp;D at 10:30, -5°</p>"),
+]
 let searched = try store.importDocument(
-    html: "<div data-ir=\"p1\"><p>The Blue sky.</p></div><div data-ir=\"p2\"><p>Say \"hi\" \\ there.</p></div>",
-    paragraphs: [("p1", "<p>The Blue sky.</p>"), ("p2", "<p>Say \"hi\" \\ there.</p>")], source: "", deckID: 1)
+    html: searchedTexts.map { "<div data-ir=\"\($0)\">\($1)</div>" }.joined(), paragraphs: searchedTexts, source: "", deckID: 1)
 let searchedList = try store.list(of: store.documents().filter { $0.id == searched }, onlyTheirCards: true)
 func found(_ text: String, inDocument: String? = searched) throws -> [String] {
     let notes = try store.paragraphNotes(matching: store.search(forText: text, inDocuments: inDocument.map { [$0] }))
@@ -252,15 +255,52 @@ func found(_ text: String, inDocument: String? = searched) throws -> [String] {
 check(try found("blue") == ["p1"] && found("BLUE SKY") == ["p1"] && found("sky  the") == ["p1"] && found("blue rain") == [],
     "a search finds every word, in any order and any case")
 check(try found("\"hi\"") == ["p2"] && found("\\ there") == ["p2"] && found("p1") == [], "quotes and backslashes are text; AnchorId isn't searched")
+check(try found("h2o") == ["p3"] && found("R&D") == ["p3"] && found("10:30") == ["p3"] && found("-5°") == ["p3"]
+    && found("H2O or") == ["p3"] && found("blue or") == [] && found("blue -sky") == [] && found("DocId:\(searched)") == [],
+    "a word partly formatted is found; a colon, a minus sign and \"or\" are text")
 check(try found(String(searched.prefix(6))) == [] && found("reading", inDocument: nil) == [], "DocId isn't searched; other documents' cards aren't in the list")
 check(try store.paragraphNotes(matching: store.search(forText: "Reading", inDocuments: [searched])).isEmpty
     && !store.paragraphNotes(matching: store.search(forText: "Reading")).isEmpty
     && store.paragraphNotes(matching: store.search(forText: "blue", inDocuments: [docID, searched])).count == 1,
     "a search of documents finds only their paragraph cards")
-check(try store.search(forText: "blue") == "\"note:IR2 Paragraph\" Text:*blue*"
-    && store.search(forText: "sky blue", inDocuments: ["d1"]) == "\"note:IR2 Paragraph\" Text:*sky* Text:*blue* DocId:d1"
-    && store.search(forText: "blue", inDocuments: ["d1", "d2"]) == "\"note:IR2 Paragraph\" Text:*blue* (DocId:d1 OR DocId:d2)",
+check(try store.search(forText: "blue") == "\"note:IR2 Paragraph\" blue"
+    && store.search(forText: "sky blue", inDocuments: ["d1"]) == "\"note:IR2 Paragraph\" sky blue DocId:d1"
+    && store.search(forText: "blue", inDocuments: ["d1", "d2"]) == "\"note:IR2 Paragraph\" blue (DocId:d1 OR DocId:d2)",
     "a search is written as Anki's browser shows it")
+// The note types' settings the search relies on: those Pilcrow makes have them; those of an earlier Pilcrow or of
+// Anki get them as the collection opens, and are then left alone.
+func searchSettings(_ backend: Backend) throws -> [String: (sort: String, searched: [String], modified: Int)] {
+    var settings: [String: (sort: String, searched: [String], modified: Int)] = [:]
+    for entry in try backend.getNotetypeNames().entries {
+        let type = try JSONSerialization.jsonObject(with: backend.getNotetypeLegacy(.with { $0.ntid = entry.id }).json) as! [String: Any]
+        let fields = type["flds"] as! [[String: Any]]
+        settings[entry.name] = (
+            fields[type["sortf"] as! Int]["name"] as! String,
+            fields.filter { $0["excludeFromSearch"] as? Bool != true }.map { $0["name"] as! String }, type["mod"] as! Int)
+    }
+    return settings
+}
+func onlyTextIsSearched(_ backend: Backend) throws -> Bool {
+    let settings = try searchSettings(backend)
+    return settings[IRStore.paragraphType]?.sort == "Text" && settings.values.allSatisfy { $0.searched == ["Text"] || $0.searched.isEmpty }
+}
+let madeTypes = try searchSettings(backend)
+check(madeTypes[IRStore.paragraphType]!.sort == "Text" && madeTypes.filter { $0.key.hasPrefix("IR2 ") }.allSatisfy { $0.value.searched == ["Text"] }
+    && madeTypes[IRCard.Kind.basic.rawValue]!.sort == "Question", "the note types Pilcrow makes search only Text")
+let paragraphNotetype = try backend.getNotetypeIdByName(.with { $0.val = IRStore.paragraphType }).ntid
+var asInAnki = try JSONSerialization.jsonObject(with: backend.getNotetypeLegacy(.with { $0.ntid = paragraphNotetype }).json) as! [String: Any]
+asInAnki["sortf"] = 0
+asInAnki["flds"] = (asInAnki["flds"] as! [[String: Any]]).map { $0.merging(["excludeFromSearch": false]) { $1 } }
+_ = try backend.updateNotetypeLegacy(.with { $0.json = try! JSONSerialization.data(withJSONObject: asInAnki); $0.skipChecks = true })
+check(try found("h2o") == [] && found("p1") == ["p1"], "with Anki's settings, a search misses H2O and finds AnchorIds")
+let noteTextsBefore = try texts(searched)
+try store.setUpNotetypes()
+check(try onlyTextIsSearched(backend) && found("h2o") == ["p3"] && found("p1") == [] && texts(searched) == noteTextsBefore,
+    "every note type is set to search only Text, and the notes keep their fields")
+let settled = try searchSettings(backend).mapValues(\.modified)
+sleep(1)
+try store.setUpNotetypes()
+check(try searchSettings(backend).mapValues(\.modified) == settled, "note types already set up aren't written again")
 let filteredList = searchedList.filtered(toNotes: try store.paragraphNotes(matching: store.search(forText: "blue")))
 check(filteredList.cards.allSatisfy { $0.card.paragraph == "p1" } && !filteredList.cards.isEmpty
     && filteredList.numbers[filteredList.paragraphs[0].id] == 1, "a filtered list keeps its paragraph cards' cards and numbers")
@@ -1193,6 +1233,11 @@ check(sqlite3_open(ankiPlace.collection.path, &ankiFile) == SQLITE_OK
     && sqlite3_close(ankiFile) == SQLITE_OK, "Anki's collection starts 100 days earlier")
 _ = try with(pilcrowPlace) { backend, _ in try IRDecks.ensure(backend) }
 let fromAnki = try DeckCopy.run(from: ankiPlace, to: pilcrowPlace, backups: backups)
+// As Pilcrow does, opening its collection again after the copy.
+try with(pilcrowPlace) { backend, store in
+    try store.setUpNotetypes()
+    check(try onlyTextIsSearched(backend), "after a copy from Anki, Pilcrow's note types search only Text")
+}
 check(fromAnki.copied == (2...8).map { "Tier \($0)" } && fromAnki.emptied == ["Tier 1"] && fromAnki.cards == 3,
     "from Anki: Tier 2–8 copied, Tier 1 emptied")
 // In Pilcrow: a True or False card (Pilcrow makes the note type), an answer, and a Discard.

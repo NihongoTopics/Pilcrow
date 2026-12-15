@@ -502,14 +502,7 @@ private struct BrowserToolbar: ViewModifier {
     @Bindable var browser: BrowserModel
 
     func body(content: Content) -> some View {
-        content
-            .toolbar(id: BrowserView.toolbarID) { items }
-            // No bar behind the toolbar: a page's header picture goes up under it, as an
-            // artist's picture goes under Music's toolbar and Landmarks' header image "beyond
-            // the top safe area". Nothing scrolls under it: the lists scroll under their
-            // own column headers, below the page's header. On each page, as the items are: set
-            // on the navigation stack, it reaches only the page at its root (macOS 27).
-            .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+        content.toolbar(id: BrowserView.toolbarID) { items }
     }
 
     @ToolbarContentBuilder
@@ -1723,9 +1716,10 @@ private struct ListHeader: View {
 
 /// A header's picture, drawn as Music draws an artist's at the top of their
 /// page: whole and sharp at the top, across the column and up under the
-/// toolbar, within the header and nowhere else (not under the sidebar: the
-/// Human Interface Guidelines ask that only of a full-screen background,
-/// Layout); then blurring more and more toward the title, and
+/// toolbar, whose own bar, as SwiftUI draws it, is over it on every page
+/// (Junichi's choice), within the header and nowhere else (not under the
+/// sidebar: the Human Interface Guidelines ask that only of a full-screen
+/// background, Layout); then blurring more and more toward the title, and
 /// turning into the picture's own color behind the title and the button, so
 /// that they read on it whatever the picture shows. Music's color fills its
 /// whole page; here it turns into the column's own background at the foot of

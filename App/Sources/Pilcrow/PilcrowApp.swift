@@ -125,9 +125,6 @@ private struct MenuCommands: Commands {
             // For the documents selected in the browser, as Music's File ▸ New ▸ Playlist from
             // Selection (⇧⌘N) and Song ▸ Add to Playlist are for its songs.
             DossierMenuItems(browser: browser, documents: selected, inMenuBar: true)
-            // For the search's page shown, as the More menu has it.
-            SmartDossierButton(browser: browser, page: browser?.shownPage)
-                .disabled(browser?.canSaveAsSmartDossier(browser?.shownPage) != true)
             // For the dossier the browser lists, as its context menu in the sidebar has them; its name
             // is typed in its list's title, in sight whether or not the sidebar is (DossierNaming).
             let dossier = browser?.listedDossier, named = browser?.dossierToRename
@@ -186,6 +183,9 @@ private struct MenuCommands: Commands {
             let page = browser?.shownPage
             FavoriteButton(browser: browser, items: page.map { [$0] } ?? [])
                 .disabled(page == nil || browser?.showsFavorites != true)
+            // For the search's page shown, below Add to Favorites, as the More menu has it.
+            SmartDossierButton(browser: browser, page: page)
+                .disabled(browser?.canSaveAsSmartDossier(page) != true)
             // As Music's Song ▸ Get Info, for that document or the titles selected, or in the study
             // window for the card's document, as Open Document is; without ⌘I, which is Format ▸ Italic.
             // On a search's page, for the search (BrowserModel.getInfo()).

@@ -688,10 +688,10 @@ private struct DocumentMenuItems: View {
             let dossiers = browser.showsDossiers || !browser.dossiersToAddTo.isEmpty
             if dossiers || browser.showsFavorites {
                 if dossiers { DossierMenuItems(browser: browser, documents: documents) }
-                if browser.canSaveAsSmartDossier(page) { SmartDossierButton(browser: browser, page: page) }
                 if browser.showsFavorites {
                     FavoriteButton(browser: browser, items: page.map { [$0] } ?? documents.map { .document($0.id) })
                 }
+                if browser.canSaveAsSmartDossier(page) { SmartDossierButton(browser: browser, page: page) }
                 Divider()
             }
             if documents.count == 1, let document = documents.first {
@@ -769,10 +769,10 @@ private struct ListMenuItems: View {
                 Button("Show List Statistics") { openWindow.statistics(of: subject) }
             }
         }
-        if browser.canSaveAsSmartDossier(item) { SmartDossierButton(browser: browser, page: item) }
         if browser.showsFavorites, item.favorite != nil {
             FavoriteButton(browser: browser, items: [item])
         }
+        if browser.canSaveAsSmartDossier(item) { SmartDossierButton(browser: browser, page: item) }
         if case .dossier(let id) = item, let dossier = browser.dossiers.first(where: { $0.id == id }) {
             if model.deck != nil { Divider() }
             if dossier.search == nil {

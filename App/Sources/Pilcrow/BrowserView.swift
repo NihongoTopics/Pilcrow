@@ -173,7 +173,6 @@ struct BrowserView: View {
         .task(id: model.day) { await browser.reload() }
         .task(id: browser.listPosition) { await browser.loadList() }
         .task(id: browser.contextDocID) { await browser.loadContents() }
-        .task(id: browser.pageSearchKey) { await browser.searchPage() }
         // Asks first, as Music asks before Delete from Library: an uncommon action
         // that can't be undone (Alerts), its button doing what was chosen, with Cancel beside it.
         // For several documents, as Notes asks "Are you sure you want to delete these 3 notes?".
@@ -392,7 +391,7 @@ private extension View {
     }
 
     /// Scrolls the tables inside to the row, each time it is revealed anew.
-    func scrollsToRevealedRow(_ row: BrowserModel.RowToReveal?) -> some View {
+    func scrollsToRevealedRow(_ row: BrowserList.RowToReveal?) -> some View {
         ScrollViewReader { proxy in
             // A table made for a new view is scrolled while it is a few rows high, and once it has its
             // height the row is near its top, not at its bottom edge as Finder's is. A bare SwiftUI app does
@@ -426,12 +425,12 @@ private extension View {
     /// as Control-clicking a song in Music has Get Info; Control-clicking one
     /// of several titles selected has the items for them all. The list's
     /// order, as `ids` is a set.
-    func opensDocuments(_ browser: BrowserModel) -> some View {
+    func opensDocuments(of list: BrowserList, _ browser: BrowserModel) -> some View {
         contextMenu(forSelectionType: String.self) { ids in
-            let ordered = browser.listDocuments.map(\.id).filter(ids.contains)
+            let ordered = list.documents.map(\.id).filter(ids.contains)
             if !ordered.isEmpty { DocumentMenuItems(browser: browser, documentIDs: ordered) }
         } primaryAction: { ids in
-            if let id = browser.listDocuments.map(\.id).first(where: ids.contains) { browser.open(documentID: id) }
+            if let id = list.documents.map(\.id).first(where: ids.contains) { browser.open(.document(id)) }
         }
     }
 }
@@ -512,12 +511,12 @@ private struct BrowserToolbar: ViewModifier {
             Menu("More", systemImage: "ellipsis") {
                 if let id = browser.pageDocumentID {
                     DocumentMenuItems(browser: browser, documentIDs: [id], page: browser.shownPage)
-                } else if let item = browser.listedPage {
+                } else if let item = browser.shown.page {
                     ListMenuItems(model: model, browser: browser, item: item, inSidebar: false)
                 }
             }
             .menuIndicator(.hidden)
-            .disabled(browser.pageDocument == nil && !ListMenuItems.apply(to: browser.listedPage, browser, model))
+            .disabled(browser.pageDocument == nil && !ListMenuItems.apply(to: browser.shown.page, browser, model))
             .help("More")
         }
     }
@@ -1013,14 +1012,15 @@ extension UTType {
     static let pilcrowDocument = UTType(exportedAs: "local.ankimac.ir.document")
 }
 
-/// The list chosen in the sidebar (Today, Recently Studied, Collection or a dossier): its
-/// title, with under it its documents, or their paragraph cards (in their
-/// list's default sort, CardRow.defaultSort), as the View menu chooses. Or Tiers: its title, as Today has it but with
+/// The page shown: the list chosen in the sidebar, with its title, and under it its cards, its
+/// paragraph cards, its documents, or their authors and the like, as the View menu chooses; a
+/// document's cards, under the document's title; or Tiers: its title, as Today has it but with
 /// no image, and every document under its Tier.
-/// A document's page is opened over either, and an author's, a classification's, a subject's, a
-/// type's or a website's over a list shown as those, and a search's over a list or a document's page,
+/// A document's page is opened over a list, and an author's, a classification's, a subject's, a
+/// type's or a website's over a list shown as those, and a search's over any page but Tiers,
 /// in a navigation stack in the column (NavigationStack), whose back button in the toolbar goes back
-/// to the page as it was left.
+/// to the page as it was left: each page has its own list (BrowserModel.lists), so the one under
+/// another keeps its table, scrolled where it was.
 private struct DocumentPane: View {
     @Bindable var browser: BrowserModel
     var focus: FocusState<Bool>.Binding
@@ -1031,7 +1031,7 @@ private struct DocumentPane: View {
     /// Which columns the tables show, in what order and how wide, as the
     /// person arranged them (Control-click a column header), kept from one
     /// launch to the next as Finder keeps its columns: one arrangement each
-    /// for the documents, Cards, Paragraphs, the Tiers and a document's page, as Music's
+    /// for the documents, Cards, Paragraphs, the Tiers and a document's Paragraphs, as Music's
     /// lists each have their own columns. (A table writes its columns' widths
     /// as it is laid out, so tables sharing one would take each other's
     /// widths, a table being put away its narrowest.)
@@ -1044,171 +1044,136 @@ private struct DocumentPane: View {
     @AppStorage("tierScheduleColumns") private var tierColumns = TableColumnCustomization<BrowserModel.TitleRow>()
     @AppStorage("pageColumns") private var pageColumns = TableColumnCustomization<BrowserModel.CardRow>()
 
-    // The lists stay in place while another list is read, with the loading
-    // or empty state over them, so they keep keyboard focus and AppKit isn't
-    // asked to rebuild them in the middle of the sidebar's selection change:
-    // going from one list to another changes the rows, not the views.
     var body: some View {
         NavigationStack(path: $browser.path) {
-            Group {
-                // A document chosen in Favorites has its page in place of the sidebar's list.
-                if browser.sidebarPage?.document != nil {
-                    shownDocumentPage
-                } else {
-                    listPage(shows: browser.listedPosition.depth == 0)
-                }
-            }
-            .navigationDestination(for: BrowserModel.Page.self) { page in
-                switch page {
-                case .document, .search(.document):
-                    shownDocumentPage
-                case .list, .search:
-                    listPage(shows: browser.listedPathPage == page)
-                }
-            }
+            page(browser.sidebarPage, at: 0)
+                .navigationDestination(for: BrowserModel.Page.self) { page($0.item, at: $0.depth) }
         }
-        // A column header clicked (BrowserModel.titleSort).
-        .onChange(of: browser.titleSort) { browser.sortRows() }
-        .onChange(of: browser.infoSort) { browser.sortRows() }
-        .onChange(of: browser.cardSort) { browser.cardSortChanged() }
-        .onChange(of: browser.pageSort) { browser.pageSortChanged() }
-        // A table made anew for another list, a new sort or another view has the keyboard if the
-        // one it replaced had it. SwiftUI still has the middle column focused, in the table that
-        // is gone, so the focus is cleared and given again. Not on opening a page or going back:
-        // the new page's table comes in with the navigation stack's animation, and focus given
-        // before it is there goes to nothing while saying the list has it, so the next click in
-        // the list didn't take the keyboard (macOS 27). A page opened or gone back to takes it
-        // when clicked.
-        .onChange(of: browser.cardTableID) { keepFocus() }
-        .onChange(of: browser.listView) { keepFocus() }
-        .onChange(of: browser.pageTableID) { keepFocus() }
     }
 
+    /// A table made anew for another list, a new sort or another view has the keyboard if the
+    /// one it replaced had it. SwiftUI still has the middle column focused, in the table that
+    /// is gone, so the focus is cleared and given again. Not on opening a page or going back:
+    /// the new page's table comes in with the navigation stack's animation, and focus given
+    /// before it is there goes to nothing while saying the list has it, so the next click in
+    /// the list didn't take the keyboard (macOS 27). A page opened or gone back to takes it
+    /// when clicked.
     private func keepFocus() {
         guard focus.wrappedValue else { return }
         focus.wrappedValue = false
         Task { focus.wrappedValue = true }
     }
 
-    /// The sidebar's list, or a list page opened over it. Each shows the list when it is the one shown
-    /// there (BrowserModel.listedPosition), and nothing while another is shown over it or is being read
-    /// for it. The sidebar's list stays while another row's is read.
-    private func listPage(shows: Bool) -> some View {
-        Group {
-            if shows {
-                if browser.list != nil {
-                    lists
-                } else if browser.tiers != nil {
-                    tierList
-                }
+    /// The sidebar's page, or one opened over it. The sidebar's list stays in place while another row's
+    /// is read, with a progress indicator over it, so it keeps keyboard focus and AppKit isn't asked to
+    /// rebuild it in the middle of the sidebar's selection change: going from one list to another
+    /// changes the rows, not the views. A document's page shows at once what it has, as the Human
+    /// Interface Guidelines ask (Loading: show something as soon as possible): its header and image, with
+    /// the Study button dimmed, and a progress indicator where its cards will be, until they are read.
+    private func page(_ item: BrowserModel.SidebarItem?, at depth: Int) -> some View {
+        let list = browser.lists[depth]
+        let id = item?.document ?? list?.item?.document
+        let document = browser.documents.first { $0.id == id }
+        return Group {
+            if let document {
+                documentPage(document, browser.list(of: .document(document.id), at: depth))
+            } else if let list, list.tiers != nil {
+                tierList(list)
+            } else if let list, list.list != nil {
+                listPage(list)
             }
         }
-        // A row Pilcrow chose comes into sight, the list scrolled only as far as it takes, as scrollTo
-        // does with no anchor (BrowserModel.rowToReveal). Around the lists, as a switch of view makes
-        // a new table: the reader stays, and the new table is in it when the row is revealed.
-        .scrollsToRevealedRow(browser.rowToReveal)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay {
             if let error = browser.error {
-                errorView(error)
-            } else if browser.loading {
+                ContentUnavailableView(
+                    "Couldn’t Read the Documents", systemImage: "exclamationmark.triangle", description: Text(error))
+            } else if document == nil, browser.loading, browser.path.count == depth {
                 ProgressView()
-            } else if shows, browser.listFindsNothing {
-                // Under the header, over where the rows would be, as Music's search shows No Results.
-                ContentUnavailableView.search(text: browser.listedPosition.query)
-                    .padding(.top, ListHeader.height)
             }
         }
         .modifier(toolbar)
     }
 
-    /// A document's page, with the browser's toolbar, and an error over it if the documents couldn't be read.
-    private var shownDocumentPage: some View {
-        documentPage
-            .overlay {
-                if let error = browser.error { errorView(error) }
-            }
-            .modifier(toolbar)
-    }
-
-    private func errorView(_ error: String) -> some View {
-        ContentUnavailableView(
-            "Couldn’t Read the Documents", systemImage: "exclamationmark.triangle", description: Text(error))
-    }
-
     /// A document's page: its title, and under it its classification and subject (or, while it is
     /// searched, what a search lists, SidebarItem.unit), and the
     /// Study button, in a header at the top of the list, the title after the leeches' mark
-    /// if one of its cards is a leech (LeechMark); then its paragraph cards in its order,
-    /// none selected to begin with. The right pane shows the document, at the paragraph card chosen.
-    /// Clicking the title deselects the paragraph cards. Behind the title is the document's
+    /// if one of its cards is a leech (LeechMark); then its paragraph cards in its order, or what the
+    /// View menu chooses, none selected to begin with. The right pane shows the document, at the
+    /// paragraph card chosen, or the card chosen as Cards.
+    /// Clicking the title deselects the cards. Behind the title is the document's
     /// largest image, if it has one. No Progress, Comprehension or Health is under the title:
-    /// the percentages are in the columns of its list, and in Show Statistics.
-    /// It shows at once what it has, as the Human Interface Guidelines ask
-    /// (Loading: show something as soon as possible): the header and image, with the Study
-    /// button dimmed, and a progress indicator where the paragraph cards will be, until the cards are read.
-    /// The header is above the table, fixed, as a list's is: a table's rows
-    /// are its columns' cells, with no row across them all.
-    private var documentPage: some View {
-        VStack(spacing: 0) {
-            if let document = browser.pageDocument {
-                let contents = browser.pageContents
-                let page = browser.shownDocumentPage ?? .document(document.id)
-                ListHeader(
-                    height: ListHeader.documentHeight, title: browser.pageTitle,
-                    subtitle: page.document == nil
-                        ? [page.unit.name] : [document.subject, document.classification].compactMap(\.self),
-                    leeches: browser.pageLeeches, loading: contents == nil, imageDocument: document, action: { browser.pageSelection = [] },
-                    study: StudyButton(browser: browser, list: browser.studyTarget(of: page), study: study))
-                .movesFocus(focus)
-                if contents != nil {
-                    cardTable(
-                        browser.pageRows, as: .paragraphs, selection: $browser.pageSelection, sortOrder: $browser.pageSort,
-                        columns: $pageColumns)
-                    .id(browser.pageTableID)
-                    .overlay {
-                        if browser.pageFindsNothing { ContentUnavailableView.search(text: browser.pageQuery) }
-                    }
-                } else {
-                    ProgressView()
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
+    /// the percentages are in its row as Documents, and in Show Statistics.
+    private func documentPage(_ document: IRDocument, _ list: BrowserList?) -> some View {
+        let page = list?.page ?? browser.listPosition.page ?? .document(document.id)
+        return VStack(spacing: 0) {
+            ListHeader(
+                height: ListHeader.documentHeight, title: browser.name(of: page),
+                subtitle: page.document == nil ? [page.unit.name] : [document.subject, document.classification].compactMap(\.self),
+                leeches: browser.progress(of: document.id)?.leeches ?? 0, loading: list == nil, imageDocument: document,
+                action: { list?.cardSelection = [] },
+                study: StudyButton(browser: browser, page: page, study: study))
+            .movesFocus(focus)
+            if let list {
+                table(list)
+            } else {
+                ProgressView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
     }
 
     /// The list's title across the column, fixed, with what the page lists under it (SidebarItem.unit),
-    /// whatever view it is shown in; and under it its cards, its paragraph
-    /// cards, its documents, or their authors, subjects, classifications, websites
-    /// or types, as the View menu chooses (as Cards … as Types).
+    /// whatever view it is shown in; and under it its rows.
     /// Choosing a title shows the document on the right, and its image behind
     /// the list's title; switching between views changes neither, as Xcode's
     /// navigators leave its editor.
-    private var lists: some View {
-        VStack(spacing: 0) {
-            let nameField = titleNameField, page = browser.listedPage ?? .today, view = browser.listView
+    private func listPage(_ list: BrowserList) -> some View {
+        let nameField = titleNameField(list), page = list.page ?? .today
+        return VStack(spacing: 0) {
             ListHeader(
-                title: browser.listTitle, nameField: nameField, subtitle: [page.unit.name], imageDocument: browser.listDocument,
-                study: StudyButton(browser: browser, list: browser.studyTarget(of: page), study: study))
+                title: browser.name(of: page), nameField: nameField, subtitle: [page.unit.name], imageDocument: list.document,
+                study: StudyButton(browser: browser, page: page, study: study))
             .movesFocus(focus, unless: nameField != nil)
-            if view == .cards || view == .paragraphs {
-                cardTable(
-                    browser.cardRows, as: view, selection: $browser.listCardSelection,
-                    sortOrder: $browser.cardSort, columns: view == .cards ? $cardColumns : $paragraphColumns)
-                .id([view, browser.cardTableID] as [AnyHashable])
-            } else if let field = view.field {
-                // A table of its own for each view, as as Documents and as Paragraphs have, so a switch
-                // between two of them makes a new one too, which the row chosen is revealed in.
-                infoTable(field).id(field)
-            } else {
-                titleTable
-            }
+            table(list)
         }
     }
 
+    /// A page's cards, its paragraph cards, its documents, or their authors, subjects, classifications,
+    /// websites or types, as the View menu chooses (as Cards … as Types).
+    private func table(_ list: BrowserList) -> some View {
+        let view = list.view
+        return Group {
+            if view == .cards || view == .paragraphs {
+                cardTable(list).id([view, list.tableID] as [AnyHashable])
+            } else if let field = view.field {
+                // A table of its own for each view, as as Documents and as Paragraphs have, so a switch
+                // between two of them makes a new one too, which the row chosen is revealed in.
+                infoTable(field, list).id(field)
+            } else {
+                titleTable(list)
+            }
+        }
+        // A row Pilcrow chose comes into sight, the list scrolled only as far as it takes, as scrollTo
+        // does with no anchor (BrowserList.rowToReveal). Around the tables, as a switch of view makes
+        // a new one: the reader stays, and the new table is in it when the row is revealed.
+        .scrollsToRevealedRow(list.rowToReveal)
+        .overlay {
+            // Over where the rows would be, as Music's search shows No Results.
+            if list.findsNothing { ContentUnavailableView.search(text: list.position.query) }
+        }
+        // A column header clicked (BrowserList.titleSort).
+        .onChange(of: list.titleSort) { list.sortRows() }
+        .onChange(of: list.infoSort) { list.sortRows() }
+        .onChange(of: list.cardSort) { list.cardSortChanged() }
+        .onChange(of: list.tableID) { keepFocus() }
+        .onChange(of: list.view) { keepFocus() }
+    }
+
     /// The dossier's name in a field in its title, while it is typed there (DossierNaming).
-    private var titleNameField: DossierNameField? {
-        guard let dossier = browser.listedDossier, browser.namingDossier == .init(id: dossier.id, inSidebar: false)
+    private func titleNameField(_ list: BrowserList) -> DossierNameField? {
+        guard case .dossier(let id) = list.item, browser.namingDossier == .init(id: id, inSidebar: false),
+            let dossier = browser.dossiers.first(where: { $0.id == id })
         else { return nil }
         return DossierNameField(browser: browser, dossier: dossier) { focus.wrappedValue = true }
     }
@@ -1227,24 +1192,25 @@ private struct DocumentPane: View {
     /// VSplitView here, in the navigation stack of a split view's column,
     /// never settles its panes' sizes with the window once the column is
     /// narrowed (macOS 27), and AppKit ends the app.
-    private var tierList: some View {
+    private func tierList(_ list: BrowserList) -> some View {
         VStack(spacing: 0) {
             ListHeader(
-                height: 0, title: browser.listTitle, subtitle: [BrowserModel.SidebarItem.tiers.unit.name],
+                height: 0, title: browser.name(of: .tiers), subtitle: [BrowserModel.SidebarItem.tiers.unit.name],
                 imageDocument: nil, study: nil)
                 .movesFocus(focus)
-            if let schedule = browser.tierSchedule {
+            if let schedule = list.tierSchedule {
                 TierChart(
                     schedule: schedule,
                     titles: Dictionary(browser.documents.map { ($0.id, $0.title) }) { first, _ in first },
-                    dailyNewCards: browser.dailyNewCards, selection: browser.titleSelection,
+                    dailyNewCards: browser.dailyNewCards, selection: list.titleSelection,
                     insets: EdgeInsets(
                         top: 0, leading: ListHeader.insets.leading, bottom: 4, trailing: ListHeader.insets.trailing))
                 // The chart takes the room first (View.layoutPriority); the documents get the rest.
                 .layoutPriority(1)
             }
-            tierTable
+            tierTable(list)
                 .frame(minHeight: 140)
+                .scrollsToRevealedRow(list.rowToReveal)
         }
     }
 
@@ -1263,9 +1229,9 @@ private struct DocumentPane: View {
     /// document's cards comes after the leeches' mark (LeechMark). A row can be
     /// dragged to a dossier, and double-clicked to open its page
     /// (opensDocuments).
-    private var titleTable: some View {
+    private func titleTable(_ list: BrowserList) -> some View {
         Table(
-            of: BrowserModel.TitleRow.self, selection: $browser.titleSelection, sortOrder: $browser.titleSort,
+            of: BrowserModel.TitleRow.self, selection: Bindable(list).titleSelection, sortOrder: Bindable(list).titleSort,
             columnCustomization: $titleColumns
         ) {
             TableColumn("Title", value: \.text, comparator: .localizedStandard) { row in
@@ -1284,10 +1250,10 @@ private struct DocumentPane: View {
                     .defaultVisibility(column.shown ? .visible : .hidden)
             }
         } rows: {
-            titleRows(browser.titleRows)
+            titleRows(list.titleRows)
         }
         .focused(focus)
-        .opensDocuments(browser)
+        .opensDocuments(of: list, browser)
     }
 
     /// The list as authors, subjects, classifications, websites or types: their names, as Music shows a
@@ -1296,8 +1262,8 @@ private struct DocumentPane: View {
     /// Double-clicking one, or Return, opens its page over the list, as a title opens its document's:
     /// its list as its row in Favorites shows it, as Finder opens a folder from a list in its own view.
     /// Control-clicking one, or one of several selected, has Add to Favorites for them (FavoriteButton).
-    private func infoTable(_ field: IRInfoField) -> some View {
-        Table(browser.infoRows, selection: $browser.infoSelection, sortOrder: $browser.infoSort) {
+    private func infoTable(_ field: IRInfoField, _ list: BrowserList) -> some View {
+        Table(list.infoRows, selection: Bindable(list).infoSelection, sortOrder: Bindable(list).infoSort) {
             TableColumn("Name", value: \.name, comparator: .localizedStandard) { row in
                 Text(row.name)
                     .lineLimit(1)
@@ -1308,7 +1274,7 @@ private struct DocumentPane: View {
         .focused(focus)
         // Add to Favorites, for the one Control-clicked or those selected, in the list's order.
         .contextMenu(forSelectionType: String.self) { names in
-            let ordered = browser.infoRows.map(\.name).filter(names.contains)
+            let ordered = list.infoRows.map(\.name).filter(names.contains)
             if browser.showsFavorites, !ordered.isEmpty {
                 FavoriteButton(browser: browser, items: ordered.map { .info(field, $0) })
             }
@@ -1335,10 +1301,10 @@ private struct DocumentPane: View {
     /// whose columns have no sort comparator, TableColumn's initializers
     /// without a value), and its columns are arranged as the documents' are, with an
     /// arrangement of their own.
-    private var tierTable: some View {
-        let schedule = browser.tierSchedule
+    private func tierTable(_ list: BrowserList) -> some View {
+        let schedule = list.tierSchedule
         return Table(
-            of: BrowserModel.TitleRow.self, selection: $browser.titleSelection,
+            of: BrowserModel.TitleRow.self, selection: Bindable(list).titleSelection,
             columnCustomization: $tierColumns
         ) {
             TableColumn("Title") { row in
@@ -1377,7 +1343,7 @@ private struct DocumentPane: View {
                     .defaultVisibility(.hidden)
             }
         } rows: {
-            ForEach(Array(browser.tierRows.enumerated()), id: \.offset) { tier, rows in
+            ForEach(Array(list.tierRows.enumerated()), id: \.offset) { tier, rows in
                 Section {
                     titleRows(rows)
                 } header: {
@@ -1392,10 +1358,10 @@ private struct DocumentPane: View {
             }
         }
         .focused(focus)
-        .opensDocuments(browser)
+        .opensDocuments(of: list, browser)
     }
 
-    /// Cards (`view`, as Cards) or paragraph cards (as Paragraphs, and on a document's page), a row each,
+    /// Cards (as Cards) or paragraph cards (as Paragraphs), a row each,
     /// with their columns: the bookmark (a filled
     /// bookmark on the paragraph card itself, a half-filled one on a card made
     /// from its paragraph only, as Monokakido's Dictionaries tells an entry
@@ -1414,12 +1380,11 @@ private struct DocumentPane: View {
     /// other column is at least as wide as its heading (11-point text, with room
     /// for the sort indicator), as a table made narrow and widened again
     /// leaves its columns at their least.
-    private func cardTable(
-        _ rows: BrowserModel.CardRows, as view: BrowserModel.ListView, selection: Binding<Set<String>>,
-        sortOrder: Binding<[KeyPathComparator<BrowserModel.CardRow>]>, columns: Binding<TableColumnCustomization<BrowserModel.CardRow>>
-    ) -> some View {
-        Table(
-            rows.rows, selection: selection, sortOrder: sortOrder,
+    private func cardTable(_ list: BrowserList) -> some View {
+        let view = list.view, rows = list.cardRows
+        let columns = view == .cards ? $cardColumns : list.item?.document == nil ? $paragraphColumns : $pageColumns
+        return Table(
+            rows.rows, selection: Bindable(list).cardSelection, sortOrder: Bindable(list).cardSort,
             columnCustomization: columns
         ) {
             TableColumn(Text(Image(systemName: "bookmark")).accessibilityLabel("Bookmark"), value: \.bookmark) { row in
@@ -1798,12 +1763,12 @@ private struct HeaderPicture: View {
 /// action, the menu is on the indicator.
 private struct StudyButton: View {
     @Bindable var browser: BrowserModel
-    let list: BrowserModel.StudyTarget
+    let page: BrowserModel.SidebarItem
     let study: (StudySource) -> Void
 
     var body: some View {
-        let choices = BrowserModel.studyChoices(for: list)
-        let choice = browser.studyChoice(for: list)
+        let choices = BrowserModel.studyChoices(for: page)
+        let choice = browser.studyChoice(for: page)
         Group {
             if choices.count > 1 {
                 Menu {
@@ -1840,8 +1805,8 @@ private struct StudyButton: View {
 }
 
 /// The preview: the list's documents, a page each, as they are now, with the edits made while studying;
-/// on a document's page, that document. A paragraph card chosen, as Paragraphs or on a document's page,
-/// shows its document at its paragraph. In a list as Cards, the card chosen is shown as it is studied
+/// on a document's page, that document. A paragraph card chosen, as Paragraphs,
+/// shows its document at its paragraph. As Cards, the card chosen is shown as it is studied
 /// (its paragraph in the document, the rest dimmed), with Flip to turn it between its front and back.
 /// Nothing in it says which card it is: its row does.
 private struct PreviewPane: View {
@@ -1870,9 +1835,9 @@ private struct PreviewPane: View {
             } else if browser.selectsSeveral {
                 // As Mail's viewer shows "2 Mailboxes Selected" for several mailboxes.
                 ContentUnavailableView("\(browser.selectedDocuments.count) Documents Selected", systemImage: "text.document")
-            } else if !browser.previewPages.isEmpty {
+            } else if !browser.shown.previews.isEmpty {
                 documents
-            } else if browser.list != nil || browser.tiers != nil {
+            } else if browser.listed != nil {
                 ContentUnavailableView("No Documents", systemImage: "text.document")
             } else {
                 // While the first list is read.
@@ -1905,11 +1870,11 @@ private struct PreviewPane: View {
     /// the web page itself (DocumentPagerView).
     private var documents: some View {
         DocumentPagerView(
-            files: browser.previewPages.map { page in
+            files: browser.shown.previews.map { page in
                 let file = Self.file(of: page.document)
                 return .init(id: page.id, title: page.document.title, url: file, modified: DocumentPageView.modified(file))
             },
-            page: $browser.listPageID, paragraph: browser.shownParagraph)
+            page: Bindable(browser.shown).previewID, paragraph: browser.shownParagraph)
     }
 
     /// A document as it is now: the preview shows no other copy.

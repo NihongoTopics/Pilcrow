@@ -399,7 +399,7 @@ final class CollectionModel {
         }
         guard let last else { return }
         await browser.reload()
-        browser.open(documentID: last)
+        browser.open(.document(last))
     }
 
     /// Imports a file or web page as an IR2 document into Tier 8, one new card

@@ -11,7 +11,7 @@ let bridgeLibDir = Context.environment["PILCROW_BRIDGE_DIR"] ?? "\(Context.packa
 // the app's logic files from Sources/Pilcrow (shared with the Mac app), with a GTK 4 and WebKitGTK
 // interface in Sources/PilcrowLinux. See linux/README.md.
 let sharedLogic = [
-    "BrowserItems.swift", "BrowserModel.swift", "CollectionModel.swift", "ReviewModel.swift",
+    "BrowserItems.swift", "BrowserList.swift", "BrowserModel.swift", "CollectionModel.swift", "ReviewModel.swift",
     "DocumentInfoDraft.swift", "DocumentImport.swift", "IRPage.swift", "IRPageScript.swift", "Text.swift",
 ].map { "Pilcrow/\($0)" }
 // The Mac app's SwiftUI views, which PilcrowLinux replaces.

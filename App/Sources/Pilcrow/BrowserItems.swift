@@ -163,7 +163,7 @@ extension BrowserModel {
         }
     }
 
-    /// A card in a list as Cards, or a paragraph card in a list as Paragraphs or on a document's page,
+    /// A card in a list as Cards, or a paragraph card in a list as Paragraphs,
     /// with what its columns show and sort by; its ID is the list's selection's. As Cards, the row is
     /// about its card alone; a paragraph card's is about the cards made from its paragraph too. A number
     /// not read yet sorts last, as does the due date of a new card; one never
@@ -201,18 +201,20 @@ extension BrowserModel {
         /// The sort a list's cards and its paragraph cards have until a column header is clicked:
         /// Recently Studied's by Last Studied, the most recent first; every
         /// other list's by Date Created, the oldest first, which keeps each
-        /// document's paragraph cards together, in the order import made them.
+        /// document's paragraph cards together, in the order import made them. A document's page has its
+        /// cards in its order, each paragraph's together, by the paragraph number.
         static func defaultSort(of item: SidebarItem) -> [KeyPathComparator<CardRow>] {
             switch item {
             case .recentlyStudied: [KeyPathComparator(\.lastStudiedValue, order: .reverse)]
-            case .today, .bookmarks, .reminders, .dossier, .collection, .info, .document: [sortColumns["created"]!]
+            case .today, .bookmarks, .reminders, .dossier, .collection, .info: [sortColumns["created"]!]
+            case .document: [sortColumns["paragraphNumber"]!]
             case .tiers: []
             case .search(_, let scope): defaultSort(of: scope)
             }
         }
     }
 
-    /// The rows of a list as Cards or as Paragraphs, or of a document's page, sorted.
+    /// The rows of a list as Cards or as Paragraphs, sorted.
     struct CardRows: Sendable {
         let rows: [CardRow]
         /// The sort they have.

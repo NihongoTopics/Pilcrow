@@ -7,7 +7,8 @@ import SwiftUI
 
 /// What the browser shows: the sidebar's lists (Today, Recently Studied, Bookmarks, Reminders, Collection,
 /// Tiers, the favorites and the dossiers), the cards or the documents of the one chosen, or a
-/// document's page, chosen in Favorites or opened from a list, and what of them the preview shows.
+/// document's page, chosen in Favorites or opened from a list, and what of them the preview shows. Each
+/// page has a list of its own (BrowserList).
 @MainActor
 @Observable
 final class BrowserModel {
@@ -16,6 +17,7 @@ final class BrowserModel {
 
     init(collection: CollectionModel) {
         self.collection = collection
+        lists = [0: BrowserList(self)]
     }
 
     private(set) var documents: [IRDocument] = [] {
@@ -29,16 +31,13 @@ final class BrowserModel {
     private(set) var favorites: [IRFavorite] = []
     /// The bookmarked cards, for the paragraph cards' bookmarks and the cards' menu items.
     private(set) var bookmarks = IRBookmarks()
-    /// The list the middle column shows, its documents in their own order, and
-    /// where it is (listedPosition). They change only once that list is read or
-    /// given back, so nothing changes under the sidebar while it handles the click or key.
-    private(set) var list: IRList?
-    private var listTitles: [IRDocument] = []
-    private(set) var listedPosition = ListPosition()
-    var listed: SidebarItem? { listedPosition.item }
-    /// Tiers, in place of a list: each Tier's documents, Tier 1's first.
-    private(set) var tiers: IRTiers?
-    private var tierDocuments: [[IRDocument]] = []
+    /// Each page's list, as last read, by its depth in the path: the sidebar's at 0, which is always
+    /// there, and one for each page opened over it once it is read. Going back drops the list left, and
+    /// the one under it is as it was.
+    private(set) var lists: [Int: BrowserList] = [:]
+    /// The list shown: the last page's, or while that is read, the one before it.
+    var shown: BrowserList { lists[lists.keys.max() ?? 0]! }
+    var listed: SidebarItem? { shown.item }
     /// Each Tier's new cards a day, Tier 1's first: its deck's daily limit with
     /// today's study limit multiplier, as Settings shows it (CollectionModel).
     var dailyNewCards: [Int] {
@@ -47,25 +46,6 @@ final class BrowserModel {
                 .map { Int(StudyLimits.scaled($0.new, by: collection.multiplier)) } ?? 0
         }
     }
-    /// When the Tiers' new cards come, study day by study day (IRTiers.schedule).
-    private(set) var tierSchedule: IRTierSchedule?
-    /// The rows of the list's documents, its cards and its paragraph cards, Tiers (each Tier's) and the
-    /// document's page, in the order their columns sort them (sortRows), else in the list's own; and the
-    /// list's authors and the like, sorted as theirs is, else in alphabetical order.
-    private(set) var titleRows: [TitleRow] = []
-    private(set) var infoRows: [InfoRow] = []
-    private var listRows: [ListView: CardRows] = [:]
-    private(set) var tierRows: [[TitleRow]] = []
-    private(set) var pageRows = CardRows()
-    /// The rows of the list shown as Cards or as Paragraphs; none in another view.
-    var cardRows: CardRows { listRows[listView] ?? CardRows() }
-    /// Another list's cards, or a new sort of them or of a document's page, makes a new table
-    /// (BrowserView), its rows read afresh: told of all the rows moved or put in, a table builds a view for
-    /// each row, one list's thousands in all, and the app hangs (from Today to Collection, sorted alike).
-    private(set) var cardTableID = 0
-    private(set) var pageTableID = 0
-    /// The cards' rows being made again, off the main actor (makeCardRows).
-    private var cardSorting: Task<Void, Never>?
     /// Today as last read: while a list of cards is studied, it isn't read again (load).
     private var today: IRList?
     /// The day of the month of Today as last read, for its row in the sidebar; none before it is read.
@@ -80,13 +60,11 @@ final class BrowserModel {
     private(set) var documentHTML: String?
     private(set) var documentRevision = 0
     private(set) var error: String?
-    /// The sidebar row chosen. Choosing another row closes the pages over the list, as SwiftUI's split view does too, and
-    /// forgets the lists held under them.
+    /// The sidebar row chosen. Choosing another row closes the pages over the list, as SwiftUI's split view does too.
     var selection: SidebarItem? = .today {
         didSet {
             guard selection != oldValue else { return }
             selectionInFavorites = false
-            heldLists = [:]
             path = []
             // A saved search opens with its query in the search field; any other row with the field empty.
             if case .search(let query, _) = selection { queries = [0: query] } else { queries = [:] }
@@ -126,73 +104,15 @@ final class BrowserModel {
     var showsPreview = UserDefaults.standard.object(forKey: "showsPreview") as? Bool ?? true {
         didSet { UserDefaults.standard.set(showsPreview, forKey: "showsPreview") }
     }
-    /// The document the right pane shows: the one chosen, or the chosen card's.
-    private var listDocumentID: String?
-    /// How each list is shown (View ▸ as Cards … as Types), as Music shows each playlist
+    /// How each page is shown (View ▸ as Cards … as Types), as Music shows each playlist
     /// in the view chosen for it, and Finder each folder: kept from one launch to the next, by
-    /// the page (SidebarItem.viewKey); as its unit for a list never set. Not "listViews", the views
+    /// the page (SidebarItem.viewKey); as its unit for a page never set. Not "listViews", the views
     /// chosen while every list was as Documents to begin with: it would keep Today as Documents.
-    private var listViews: [String: ListView] =
-        (UserDefaults.standard.dictionary(forKey: "pageViews") as? [String: String] ?? [:]).compactMapValues(ListView.init(rawValue:))
-    private func view(of page: SidebarItem?) -> ListView { page.map { listViews[$0.viewKey] ?? $0.unit } ?? .documents }
-    /// How the list shown is shown. Changing it leaves the document the right pane shows, as Xcode's
-    /// navigators leave its editor, and chooses it in the new view: its row as Documents, its first
-    /// author (or its subject, and so on) as Authors, nothing as Cards or as Paragraphs. A document without the
-    /// field has no row to choose, and stays shown with none chosen. Several
-    /// documents selected are rows of the view left, so they are one again: the one shown last. So are
-    /// the cards selected, which go: one leaves its document shown, several the one shown last. The
-    /// row chosen is brought into sight (rowToReveal), as Finder shows the selected file in its new view.
-    var listView: ListView {
-        get { view(of: listedPage) }
-        set {
-            guard let listedPage, newValue != listView else { return }
-            let shown = shownDocument ?? listDocument
-            listCardSelection = []
-            listViews[listedPage.viewKey] = newValue
-            UserDefaults.standard.set(listViews.mapValues(\.rawValue), forKey: "pageViews")
-            infoName = newValue.field.flatMap { shown?.values(of: $0).first }
-            severalTitleIDs = []
-            listDocumentID = shown?.id
-            sortRows()
-            switch newValue {
-            case .cards, .paragraphs: break
-            case .documents: reveal(shown?.id)
-            default: reveal(infoSelection)
-            }
-        }
+    var listViews: [String: ListView] =
+        (UserDefaults.standard.dictionary(forKey: "pageViews") as? [String: String] ?? [:]).compactMapValues(ListView.init(rawValue:)) {
+        didSet { UserDefaults.standard.set(listViews.mapValues(\.rawValue), forKey: "pageViews") }
     }
-    /// A row Pilcrow chose, not the person: its list scrolls only as far as it takes to show it
-    /// (BrowserView), as the Human Interface Guidelines ask of an app that selects content out of
-    /// sight (Scroll views: "scroll the content to bring the new selection into view") and as Finder
-    /// does after View ▸ as Icons or as List. Each is new, as the same row may be chosen again.
-    struct RowToReveal: Equatable {
-        let id: String
-        let serial: Int
-    }
-    private(set) var rowToReveal: RowToReveal?
-
-    private func reveal(_ id: String?) {
-        guard let id else { return }
-        rowToReveal = RowToReveal(id: id, serial: (rowToReveal?.serial ?? 0) + 1)
-    }
-    /// The author, subject, classification, website or type chosen in the view that lists them: the
-    /// first, until another is chosen, as the list's first document is in as Documents. The right pane
-    /// shows its first document (listPage), as choosing a title shows its document.
-    private var infoName: String?
-    /// The row of the page shown; none for a document without the field, which no row is for.
-    var infoSelection: InfoRow.ID? {
-        get { listPage?.row }
-        set {
-            guard let newValue else { return }
-            infoName = newValue
-            listDocumentID = nil
-            severalTitleIDs = []
-        }
-    }
-    /// The documents selected in the list or Tiers, while more than
-    /// one is (Command-click, Shift-click, Edit ▸ Select All); empty while one
-    /// is, which is the one the right pane shows (titleSelection).
-    private var severalTitleIDs: Set<String> = []
+    func view(of page: SidebarItem?) -> ListView { page.map { listViews[$0.viewKey] ?? $0.unit } ?? .documents }
     /// The dossier whose name is being typed, just made or being renamed.
     var namingDossier: DossierNaming?
     /// The document whose info Get Info shows, as it is being edited.
@@ -201,50 +121,40 @@ final class BrowserModel {
     /// list's documents or a Tier; an author's, a classification's, a subject's, a type's or a
     /// website's, opened from a list shown as those; and a search's, opened by typing in the search
     /// field. Each page starts with nothing selected, and going back gives the page under it what
-    /// was selected there.
+    /// was selected there (lists).
     var path: [Page] = [] {
         didSet {
             guard path != oldValue else { return }
             // A page opened starts with the search field empty; going back gives a page what was typed there.
             queries = queries.filter { $0.key <= path.count }
-            pageSelection = []
-            giveBackHeldList()
-            sortPageRows()
+            lists = lists.filter { $0.key <= path.count }
         }
     }
 
-    /// A page opened over a list. A document's has its title, its info and its paragraph cards; an
+    /// A page opened over a list. A document's has its title, its info and its cards; an
     /// author's and the like is the list its row in Favorites has, shown the way chosen for it there,
     /// as Finder opens a folder in the window, and the folder in its sidebar alike. A search's is the
-    /// page under it, a list or a document's page, with only the paragraph cards its query finds
+    /// page under it with only the paragraph cards its query finds
     /// (queries), as Finder's search goes to a window of results that Back leaves.
-    indirect enum Page: Hashable {
-        case document(String)
-        case list(SidebarItem)
-        case search(Page)
-
-        var item: SidebarItem? {
-            if case .list(let item) = self { item } else { nil }
-        }
+    struct Page: Hashable {
+        /// What it lists; for a search's, the page searched.
+        let item: SidebarItem
+        var isSearch = false
+        /// Its place in the path, 1 for the first: the same page may be open in two places.
+        let depth: Int
     }
 
     /// The pages from the sidebar's up, the last one shown, each search as the page it searches.
-    private var pages: [Page?] {
-        var pages = [sidebarPage.map { $0.document.map(Page.document) ?? .list($0) }]
-        for page in path {
-            if case .search(let searched) = page { pages.append(searched) } else { pages.append(page) }
-        }
-        return pages
-    }
+    private var pages: [SidebarItem?] { [sidebarPage] + path.map(\.item) }
     /// Whether the page shown is a search: one opened by typing, or a saved search chosen in Favorites.
     private var showsSearch: Bool {
-        if case .search = path.last { return true }
-        if path.isEmpty, case .search = selection { return true }
+        if let page = path.last { return page.isSearch }
+        if case .search = selection { return true }
         return false
     }
 
-    /// Where a list is shown: its row, and its depth in the path, 0 for the sidebar's and one more than
-    /// its page's index for a list page's. The same row in the sidebar and as a page is in two places.
+    /// Where a list is shown: its row, and its depth in the path, 0 for the sidebar's and its page's
+    /// for another. The same row in the sidebar and as a page is in two places.
     /// And what is searched there: the list shows the paragraph cards whose Text has it, or all of
     /// them while it is empty.
     struct ListPosition: Hashable {
@@ -274,7 +184,7 @@ final class BrowserModel {
                 if newValue.isEmpty, !path.isEmpty { path.removeLast() }
             } else if !newValue.trimmed.isEmpty, let shown = pages.last ?? nil {
                 queries[path.count + 1] = newValue
-                path.append(.search(shown))
+                path.append(Page(item: shown, isSearch: true, depth: path.count + 1))
             }
         }
     }
@@ -284,92 +194,44 @@ final class BrowserModel {
 
     /// Whether the page shown can be searched: any page but Tiers, which lists documents and not
     /// their paragraph cards.
-    var canSearch: Bool { pageDocumentID != nil || listPosition.item.map { $0 != .tiers } ?? false }
-    /// Where the window's list is: the last list page's, else the sidebar's. The one place that says
-    /// which list is shown; the sidebar, opening a list page and going back change it, and the list
-    /// follows, given back as it was held (giveBackHeldList) or read (loadList).
-    /// A document chosen in Favorites has its page in place of a list, so no list is shown under it.
+    var canSearch: Bool { listPosition.item.map { $0 != .tiers } ?? false }
+    /// Where the page shown is, and what it lists. The one place that says which page is shown; the
+    /// sidebar, opening a page and going back change it, and its list follows, as it was left
+    /// (lists) or read (loadList).
     var listPosition: ListPosition {
-        let pages = pages
-        guard let depth = pages.lastIndex(where: { $0?.item != nil }) else { return ListPosition() }
-        return ListPosition(item: pages[depth]?.item, depth: depth, query: searched(depth))
+        ListPosition(item: pages.last ?? nil, depth: path.count, query: searched(path.count))
     }
-    /// The page in the path whose view shows the list; none for the sidebar's list.
-    var listedPathPage: Page? {
-        let depth = listedPosition.depth
-        return depth > 0 && depth <= path.count ? path[depth - 1] : nil
-    }
-    /// Each list a list page is opened over, as it was shown, by its depth: given back at once on going
-    /// back, as the page under another stays as it was in App Store and Finder, and read again after if
-    /// it has changed. A list page is opened from a list shown as authors and the like, never from Tiers.
-    private var heldLists: [Int: HeldList] = [:]
-    private struct HeldList {
-        let position: ListPosition
-        let list: IRList?
-        let titles: [IRDocument]
-        let titleRows: [TitleRow], infoRows: [InfoRow], cardRows: [ListView: CardRows]
-        let documentID, infoName: String?
-        let titleIDs: Set<String>, cardIDs: Set<String>
+    /// The list of the page at a depth of the path, if it is what the page lists: not while it is read.
+    func list(of item: SidebarItem?, at depth: Int) -> BrowserList? {
+        lists[depth].flatMap { $0.item == item ? $0 : nil }
     }
 
     /// How each list's rows are sorted, by the column headers clicked (Lists
     /// and tables: click a column heading to sort), as Finder keeps a sort
-    /// for each folder and Music one for each playlist: the documents, the cards and
-    /// the paragraph cards by the sidebar row, and each document's page its own; the
+    /// for each folder and Music one for each playlist: its documents, its authors and the like, and
+    /// its cards and its paragraph cards, by the sidebar row or the document; the
     /// Tiers have none. None saved, a list's documents and cards have their
     /// defaults (TitleRow.defaultSort, CardRow.defaultSort); empty, the list's own order. Kept from one
     /// launch to the next, as Finder keeps a folder's (SavedSorts). The
     /// study window's order doesn't change with them. The rows
-    /// are sorted again when one changes (sortRows, cardSortChanged, pageSortChanged), as Table's own
+    /// are sorted again when one changes (BrowserList.sortRows, cardSortChanged), as Table's own
     /// documentation has it: in onChange(of:), not while the table reports
     /// the click.
-    private var titleSorts = SavedSorts.load("titleSorts", TitleRow.sortColumns)
+    var titleSorts = SavedSorts.load("titleSorts", TitleRow.sortColumns) {
+        didSet { SavedSorts.save(titleSorts, "titleSorts", TitleRow.sortColumns) }
+    }
+    var infoSorts = SavedSorts.load("infoSorts", InfoRow.sortColumns) {
+        didSet { SavedSorts.save(infoSorts, "infoSorts", InfoRow.sortColumns) }
+    }
     /// The paragraph cards' sorts, and the cards' (cardSortKey).
-    private var cardSorts = SavedSorts.load("paragraphSorts", CardRow.sortColumns)
-    private var pageSorts = SavedSorts.load("pageSorts", CardRow.sortColumns)
-    private var infoSorts = SavedSorts.load("infoSorts", InfoRow.sortColumns)
-
-    /// The sort of the list shown's documents.
-    var titleSort: [KeyPathComparator<TitleRow>] {
-        get { listed.map { titleSorts[$0.storageKey] ?? TitleRow.defaultSort(of: $0) } ?? [] }
-        set {
-            guard let listed else { return }
-            titleSorts[listed.storageKey] = newValue
-            SavedSorts.save(titleSorts, "titleSorts", TitleRow.sortColumns)
-        }
+    var cardSorts = SavedSorts.load("paragraphSorts", CardRow.sortColumns) {
+        didSet { SavedSorts.save(cardSorts, "paragraphSorts", CardRow.sortColumns) }
     }
-    /// The sort of the list shown's authors, subjects, classifications, websites or types.
-    var infoSort: [KeyPathComparator<InfoRow>] {
-        get { listed.flatMap { infoSorts[$0.storageKey] } ?? [] }
-        set {
-            guard let listed else { return }
-            infoSorts[listed.storageKey] = newValue
-            SavedSorts.save(infoSorts, "infoSorts", InfoRow.sortColumns)
-        }
-    }
-    /// The sort of the list shown as Cards or as Paragraphs.
-    var cardSort: [KeyPathComparator<CardRow>] {
-        get { listed.map { cardSort(of: $0, as: listView) } ?? [] }
-        set {
-            guard let listed else { return }
-            cardSorts[Self.cardSortKey(listed, listView)] = newValue
-            SavedSorts.save(cardSorts, "paragraphSorts", CardRow.sortColumns)
-        }
-    }
-    private func cardSort(of item: SidebarItem, as view: ListView) -> [KeyPathComparator<CardRow>] {
+    func cardSort(of item: SidebarItem, as view: ListView) -> [KeyPathComparator<CardRow>] {
         cardSorts[Self.cardSortKey(item, view)] ?? CardRow.defaultSort(of: item)
     }
-    private static func cardSortKey(_ item: SidebarItem, _ view: ListView) -> String {
+    static func cardSortKey(_ item: SidebarItem, _ view: ListView) -> String {
         view == .cards ? "cards \(item.storageKey)" : item.storageKey
-    }
-    /// The sort of the document's page shown.
-    var pageSort: [KeyPathComparator<CardRow>] {
-        get { pageDocumentID.flatMap { pageSorts[$0] } ?? [] }
-        set {
-            guard let pageDocumentID else { return }
-            pageSorts[pageDocumentID] = newValue
-            SavedSorts.save(pageSorts, "pageSorts", CardRow.sortColumns)
-        }
     }
 
     /// The sidebar's rows, in its order, without those Settings ▸ Sidebar hides.
@@ -419,30 +281,16 @@ final class BrowserModel {
     var hasDeck: Bool { collection.deck != nil }
 
     /// The document whose page is shown: over the list, or in place of one, chosen in Favorites.
-    var pageDocumentID: String? {
-        if case .document(let id) = pages.last { id } else { nil }
-    }
-    /// What the document's page shown is searched for; empty while it isn't.
-    var pageQuery: String { pageDocumentID == nil ? "" : searched(path.count) }
-    /// The document's page shown, or its search.
-    var shownDocumentPage: SidebarItem? {
-        pageDocumentID.map { pageQuery.isEmpty ? .document($0) : .search(pageQuery, .document($0)) }
-    }
-    /// The document's page's title: the document's, or its search's.
-    var pageTitle: String { shownDocumentPage.map(name) ?? "" }
+    var pageDocumentID: String? { listPosition.item?.document }
     /// The document whose page is shown.
     var pageDocument: IRDocument? { documents.first { $0.id == pageDocumentID } }
-    /// The leeches of the document whose page is shown, for the mark before its title, which is
-    /// there before the page's cards are read if its list counted them, so the title stays in place.
-    var pageLeeches: Int { pageDocumentID.flatMap { progress(of: $0)?.leeches } ?? 0 }
     /// What is known of a document's cards, for its commands (Study Next, Set Reminder…,
-    /// Unbury Cards) and its leeches: from all its cards once its page or the right pane has
-    /// read them, so a page has its document's commands whatever list it is over, as an
-    /// imported document's page is over the list shown, which may not have it; until then,
-    /// as the list shown counted them.
+    /// Unbury Cards) and its leeches, for the mark before its page's title: from all its cards once its
+    /// page or the right pane has read them; until then, as the list shown counted them, so the title
+    /// stays in place as the page is read.
     func progress(of id: String) -> IRDocumentProgress? {
         if let contents, contents.docID == id { return contents.progress }
-        return (listed == .tiers ? tiers?.progress : list?.progress)?[id]
+        return (shown.tiers?.progress ?? shown.list?.progress)?[id]
     }
     /// A document's deck, the Tier Change Tier checks, from where progress(of:) has its cards'
     /// counts. None for a document with no cards, which Change Tier can't move.
@@ -450,146 +298,37 @@ final class BrowserModel {
         if let contents, contents.docID == id { return contents.deckID }
         return decks[id]
     }
-    /// The cards of the document whose page is shown, once they are read.
-    var pageContents: IRDocumentContents? {
-        guard let id = pageDocumentID, contents?.docID == id else { return nil }
-        return contents
-    }
     /// The document whose contents are read (loadContents): the page's, or the selected card's.
     var contextDocID: String? { pageDocumentID ?? selectedCard?.card.docID }
-    /// Whether the list shown is searched and has no paragraph card the search finds.
-    var listFindsNothing: Bool { !listedPosition.query.isEmpty && list?.paragraphs.isEmpty == true }
-    /// Whether the document's page shown is searched and has no paragraph card the search finds.
-    var pageFindsNothing: Bool { pageSearch != nil && pageFound?.search == pageSearch && pageRows.rows.isEmpty }
     /// Whether the middle column's list is still being read. Not while another search of it is: the
     /// list searched before stays until the new one is shown.
-    var loading: Bool { listPosition.item != nil && !listPosition.isPlace(of: listedPosition) }
-    /// The card selected in the list shown, or on the document's page; none while several are.
+    var loading: Bool { listPosition.item != nil && !listPosition.isPlace(of: shown.position) }
+    /// The card selected in the list shown; none while several are.
     private var selectedCard: IRBrowserCard? {
         let rows = selectedCardRows
         return rows.count == 1 ? rows[0].card : nil
     }
     /// Whether the list shown is of cards: as Cards, where each row is one card.
-    var listsCards: Bool { pageDocumentID == nil && listView == .cards }
-    /// The card the right pane shows: the one selected in a list as Cards. Every other view, and a
-    /// document's page, shows documents there (Junichi, 2026-12-16).
+    var listsCards: Bool { shown.view == .cards }
+    /// The card the right pane shows: the one selected in a list as Cards. Every other view
+    /// shows documents there (Junichi, 2026-12-16).
     var shownCard: IRBrowserCard? { listsCards ? selectedCard : nil }
-    /// The paragraph the right pane shows its document at: the selected paragraph card's, as Paragraphs
-    /// or on a document's page.
+    /// The paragraph the right pane shows its document at: the selected paragraph card's, as Paragraphs.
     var shownParagraph: String? { listsCards ? nil : selectedCard?.card.anchor }
-    /// The list's documents in their rows' order as Documents, or Tiers', Tier 1's first.
-    var listDocuments: [IRDocument] {
-        listed == .tiers ? tierRows.flatMap(\.self).map(\.document) : titleRows.map(\.document)
-    }
-    /// A page of the right pane's documents: a document, under the author or the
-    /// like (`row`) it is shown for as Authors … as Types.
-    struct PreviewPage: Identifiable {
-        let row: String?
-        let document: IRDocument
-        var id: String { row.map { "\($0)\n\(document.id)" } ?? document.id }
-    }
-    /// The right pane's pages: every document of the list or Tiers, in the order of the rows of the
-    /// view shown. As Documents and in Tiers, a page for each row. As Authors … as Types, each row's
-    /// documents one after another, in their order as Documents, so a document with two authors has a
-    /// page under each. As Cards and as Paragraphs, the documents in the order of their first card. The
-    /// documents no row is for come last, in their order as Documents.
-    var previewPages: [PreviewPage] {
-        let documents = listDocuments
-        guard listed != .tiers else { return documents.map { PreviewPage(row: nil, document: $0) } }
-        switch listView {
-        case .documents:
-            return documents.map { PreviewPage(row: nil, document: $0) }
-        case .cards, .paragraphs:
-            let ids = cardRows.documentIDs
-            let byID = Dictionary(documents.map { ($0.id, $0) }) { first, _ in first }
-            let withCards = Set(ids)
-            return (ids.compactMap { byID[$0] } + documents.filter { !withCards.contains($0.id) })
-                .map { PreviewPage(row: nil, document: $0) }
-        default:
-            guard let field = listView.field else { return [] }
-            let byRow = Dictionary(grouping: documents.flatMap { document in
-                document.values(of: field).map { (row: $0, document: document) }
-            }) { $0.row }
-            return infoRows.flatMap { row in
-                (byRow[row.name] ?? []).map { PreviewPage(row: row.name, document: $0.document) }
-            } + documents.filter { $0.values(of: field).isEmpty }.map { PreviewPage(row: nil, document: $0) }
-        }
-    }
-    /// The page the right pane shows, or the page of the card it shows: the shown
-    /// document's under the row chosen; a row just chosen, its first; a row gone, the document's first;
-    /// or the first page.
-    var listPage: PreviewPage? {
-        let pages = previewPages
-        return pages.first { $0.row == infoName && $0.document.id == listDocumentID }
-            ?? infoName.flatMap { name in pages.first { $0.row == name } }
-            ?? pages.first { $0.document.id == listDocumentID }
-            ?? pages.first
-    }
-    /// The page shown, by its ID: a page swiped to chooses its row, as choosing the row shows it. As
-    /// Paragraphs, whose rows aren't documents, it leaves none chosen.
-    var listPageID: PreviewPage.ID? {
-        get { listPage?.id }
-        set {
-            guard let page = previewPages.first(where: { $0.id == newValue }) else { return }
-            infoName = page.row
-            listCardSelection = []
-            listDocumentID = page.document.id
-        }
-    }
-    /// Whether View ▸ as Cards … as Types apply: a list is shown, not Tiers or a document's page.
-    var switchesView: Bool { list != nil && pageDocumentID == nil }
-    /// The document the right pane shows, or the document of the card it shows.
-    var listDocument: IRDocument? { listPage?.document }
+    /// Whether View ▸ as Cards … as Types apply: any page is shown in them but Tiers.
+    var switchesView: Bool { shown.list != nil }
     /// The document of what the right pane shows: the card's, or the document itself;
     /// none while several rows are selected, as the right pane then shows how many.
     var shownDocument: IRDocument? {
         guard !selectsSeveral, !selectsSeveralCards else { return nil }
-        return pageDocumentID == nil ? listDocument : pageDocument
+        return pageDocument ?? shown.document
     }
-    /// The documents selected in the list as Documents, or in Tiers: the one the right
-    /// pane shows, so there is always one.
-    /// Several can be selected, as in Finder's and Music's lists: the right
-    /// pane then shows how many, as Mail's shows "2 Mailboxes Selected".
-    var titleSelection: Set<String> {
-        get {
-            if severalTitleIDs.count > 1 { return severalTitleIDs }
-            return listDocument.map { [$0.id] } ?? []
-        }
-        set {
-            guard !newValue.isEmpty else { return }
-            if newValue.count == 1 {
-                severalTitleIDs = []
-                listDocumentID = newValue.first
-            } else {
-                severalTitleIDs = newValue
-            }
-        }
-    }
-    /// The cards selected in the list as Cards or as Paragraphs, by their rows' IDs. A list starts with
-    /// none. One chosen shows its document on the right, or itself there as Cards (shownCard); several, as
-    /// in Finder's and Music's lists, show how many, as for titles.
-    var listCardSelection: Set<String> = [] {
-        didSet {
-            guard listCardSelection != oldValue, listCardSelection.count == 1 else { return }
-            listDocumentID = cardRows.chosen(listCardSelection).first?.card.card.docID ?? listDocumentID
-        }
-    }
-    /// The paragraph cards selected on the document's page shown, as in a list as Paragraphs.
-    var pageSelection: Set<String> = []
-    /// The rows selected in the list shown as Cards or as Paragraphs, or on the document's page, in its order.
-    var selectedCardRows: [CardRow] {
-        pageDocumentID == nil ? cardRows.chosen(listCardSelection) : pageRows.chosen(pageSelection)
-    }
+    /// The rows selected in the list shown as Cards or as Paragraphs, in its order.
+    var selectedCardRows: [CardRow] { shown.selectedCardRows }
     /// Whether several of them are selected.
-    var selectsSeveralCards: Bool { (pageDocumentID == nil ? listCardSelection : pageSelection).count > 1 }
-
+    var selectsSeveralCards: Bool { shown.cardSelection.count > 1 }
     /// Whether several documents are selected in the list or Tiers.
-    var selectsSeveral: Bool {
-        pageDocumentID == nil && severalTitles.count > 1
-    }
-    private var severalTitles: [IRDocument] {
-        severalTitleIDs.count > 1 ? listDocuments.filter { severalTitleIDs.contains($0.id) } : []
-    }
+    var selectsSeveral: Bool { shown.severalTitles.count > 1 }
     /// The documents the commands for documents are for: those selected in
     /// the list or a Tier, in their order there, or the one the right pane shows;
     /// while several cards are selected, their documents, each once, in their order.
@@ -597,13 +336,8 @@ final class BrowserModel {
         if selectsSeveralCards {
             return Self.documentIDs(of: selectedCardRows).compactMap { id in documents.first { $0.id == id } }
         }
-        return selectsSeveral ? severalTitles : shownDocument.map { [$0] } ?? []
+        return selectsSeveral ? shown.severalTitles : shownDocument.map { [$0] } ?? []
     }
-    /// The list shown, or its search: what its title names, Study studies, and Add to Favorites adds.
-    var listedPage: SidebarItem? { listedPosition.page }
-    /// The list's name, as its header has it: “blue” in Today, for a search of it.
-    var listTitle: String { listedPage.map(name) ?? "" }
-
     /// A row's name: a dossier's, an author's or the like's, a document's title, or a row's at the top.
     func name(of item: SidebarItem) -> String {
         switch item {
@@ -640,9 +374,7 @@ final class BrowserModel {
     /// Whether the middle column has a selection, for Edit ▸ Deselect All.
     var canDeselect: Bool { !selectedCardRows.isEmpty }
 
-    func deselect() {
-        if pageDocumentID == nil { listCardSelection = [] } else { pageSelection = [] }
-    }
+    func deselect() { shown.cardSelection = [] }
 
     /// What the documents, the dossiers, the bookmarks and `reads` were read from; the right
     /// pane's contents, and Today, may have been read from an earlier one.
@@ -650,7 +382,7 @@ final class BrowserModel {
     private var contentsRevision: IRRevision?
     private var todayRevision: IRRevision?
     /// A list as read: its cards and paragraph cards, or Tiers' documents, and its documents in their own order.
-    private struct ListRead {
+    struct ListRead {
         var list: IRList?
         var titles: [IRDocument] = []
         var tiers: IRTiers?
@@ -668,7 +400,7 @@ final class BrowserModel {
             try await readChanges(store)
             // A new selection is read by the view (BrowserView's task), not here as well,
             // unless none is read yet: the view asks before the collection is open.
-            if listedPosition == listPosition || listed == nil {
+            if shown.position == listPosition || listed == nil {
                 await loadList()
                 if contentsRevision != revision { await loadContents() }
             }
@@ -690,7 +422,7 @@ final class BrowserModel {
         keepSelectionShown()
         // A page whose document, or whose author or the like, is gone, closes, with those over it.
         if let gone = path.firstIndex(where: { !exists($0) }) { path.removeSubrange(gone...) }
-        severalTitleIDs.formIntersection(documents.map(\.id))
+        for list in lists.values { list.keep(documents) }
     }
 
     /// Reads the list of the sidebar row chosen: Today's cards from
@@ -703,51 +435,23 @@ final class BrowserModel {
         guard let store else { return }
         do {
             try await readChanges(store)
-            // No list: no row chosen, as Settings ▸ Sidebar hides every row there is, or a document
-            // chosen in Favorites, whose page is shown in its place.
             let position = listPosition
-            guard let item = position.item else {
-                leaveList(for: position)
-                list = nil
-                listTitles = []
-                tiers = nil
-                showTiers()
-                listedPosition = position
-                sortRows()
-                show([:])
-                return
-            }
+            // No list: no row chosen, as Settings ▸ Sidebar hides every row there is.
+            guard let item = position.item else { return show(ListRead(), rows: [:], at: position) }
             try await readToday(for: item, from: store)
-            if listedPosition == position, reads[item] != nil { return }
+            if shown.position == position, reads[item] != nil { return }
             guard let read = try await keptRead(item, from: store) else { return }
-            let shown = position.query.isEmpty ? read : try await searched(read, of: item, for: position.query, from: store)
-            let rows = await cardRows(of: shown.list, in: item)
+            let found = position.query.isEmpty ? read : try await searched(read, of: item, for: position.query, from: store)
+            let rows = await cardRows(of: found.list, in: item)
             guard listPosition == position else { return }
-            if listedPosition != position {
-                // Another search of the same list keeps what is selected where it still is, as typing in
-                // Music's search field keeps the song selected; another list, or another view, as a saved
-                // search's once its query is deleted, starts with nothing selected.
-                if position.isPlace(of: listedPosition), view(of: position.page) == listView {
-                    severalTitleIDs.formIntersection(shown.titles.map(\.id))
-                } else {
-                    leaveList(for: position)
-                }
-                cardTableID += 1
-            }
-            list = shown.list
-            listTitles = shown.titles
-            tiers = shown.tiers
-            showTiers()
             // Today's and Recently Studied's are read with their percentages, below.
-            if let tiers { keepDecks(tiers.decks, of: documents.map(\.id)) }
-            if let list, item != .today, item != .recentlyStudied { keepDecks(list.decks, of: read.titles.map(\.id)) }
-            listedPosition = position
-            sortRows()
-            show(rows)
+            if let tiers = read.tiers { keepDecks(tiers.decks, of: documents.map(\.id)) }
+            if let list = read.list, item != .today, item != .recentlyStudied { keepDecks(list.decks, of: read.titles.map(\.id)) }
+            show(found, rows: rows, at: position)
             // The documents show Today's and Recently Studied's percentages once they are read; the
             // lists don't wait for them. So are their paragraph cards' numbers in their
             // documents, and Today's Last Studied, from the same reading.
-            if item == .today || item == .recentlyStudied, list?.progress.isEmpty == true {
+            if item == .today || item == .recentlyStudied, found.list?.progress.isEmpty == true {
                 let documents = read.titles
                 Task {
                     guard let counts = try? await inBackground({
@@ -756,16 +460,19 @@ final class BrowserModel {
                     if item == .today { today?.takeCounts(of: counts) }
                     reads[item]?.list?.takeCounts(of: counts)
                     keepDecks(counts.decks, of: documents.map(\.id))
-                    if listed == item {
-                        self.list?.takeCounts(of: counts)
-                        sortRows()
-                        makeCardRows()
-                    }
+                    for list in lists.values where list.item == item { list.takeCounts(of: counts) }
                 }
             }
         } catch {
             self.error = error.localizedDescription
         }
+    }
+
+    /// Shows what was read in the list of the page at the position, its first if it was just opened.
+    private func show(_ read: ListRead, rows: [ListView: CardRows], at position: ListPosition) {
+        let list = lists[position.depth] ?? BrowserList(self)
+        list.show(read, rows: rows, at: position)
+        if lists[position.depth] == nil { lists[position.depth] = list }
     }
 
     /// Reads Today's queue for a list. It changes with the clock too, as learning cards fall due, so it is
@@ -813,8 +520,6 @@ final class BrowserModel {
             bookmarks = read.0
             return ListRead(list: read.2, titles: Self.documents(of: read.2, in: read.1, withNone: false))
         case .reminders, .dossier, .info, .document:
-            // A document's is never shown, as its page is in place of a list: a Smart Dossier of a search of
-            // the page reads it.
             return try await read(of: ownDocuments(of: item, from: store) ?? [], from: store)
         case .collection:
             let all = documents
@@ -902,7 +607,6 @@ final class BrowserModel {
     func loadContents() async {
         guard let store, let id = contextDocID else {
             contents = nil
-            pageRows = CardRows()
             documentHTML = nil
             return
         }
@@ -911,7 +615,6 @@ final class BrowserModel {
             guard contextDocID == id else { return }
             self.contents = contents
             contentsRevision = revision
-            sortPageRows()
             documentHTML = html
             documentRevision += 1
         } catch {
@@ -919,67 +622,21 @@ final class BrowserModel {
         }
     }
 
-    /// Leaves the list shown for the one at `position`, which starts with nothing selected. A list
-    /// page opened over it holds it as it is for going back (giveBackHeldList); the lists held from
-    /// there on, under pages now closed, go.
-    private func leaveList(for position: ListPosition) {
-        if position.depth > listedPosition.depth {
-            heldLists[listedPosition.depth] = HeldList(
-                position: listedPosition, list: list, titles: listTitles,
-                titleRows: titleRows, infoRows: infoRows, cardRows: listRows,
-                documentID: listDocumentID, infoName: infoName,
-                titleIDs: severalTitleIDs, cardIDs: listCardSelection)
-        }
-        heldLists = heldLists.filter { $0.key < position.depth }
-        severalTitleIDs = []
-        listCardSelection = []
-        listDocumentID = nil
-        infoName = nil
-    }
-
-    /// Going back to a list a list page was opened over, with Back or by choosing its row in the
-    /// sidebar again, shows it at once as it was left, with what was selected in it, as Finder's Back
-    /// selects the folder left; loadList then reads it again if it has changed.
-    private func giveBackHeldList() {
-        let position = listPosition
-        guard position != listedPosition, let held = heldLists[position.depth], held.position == position else { return }
-        heldLists = heldLists.filter { $0.key < position.depth }
-        listedPosition = position
-        list = held.list
-        listTitles = held.titles
-        titleRows = held.titleRows
-        infoRows = held.infoRows
-        cardSorting?.cancel()
-        listRows = held.cardRows
-        cardTableID += 1
-        listCardSelection = held.cardIDs
-        listDocumentID = held.documentID
-        infoName = held.infoName
-        severalTitleIDs = held.titleIDs
-    }
-
     /// Whether a page's document, or its author, subject, classification, website or type, is still there.
     private func exists(_ page: Page) -> Bool {
-        switch page {
+        switch page.item {
         case .document(let id): documents.contains { $0.id == id }
-        case .list(.info(let field, let name)): documents.contains { $0.values(of: field).contains(name) }
-        case .list: true
-        case .search(let page): exists(page)
+        case .info(let field, let name): documents.contains { $0.values(of: field).contains(name) }
+        default: true
         }
     }
 
-    /// Tiers' documents, each Tier's in its order, and when their new cards come.
-    private func showTiers() {
-        let byID = Dictionary(documents.map { ($0.id, $0) }) { first, _ in first }
-        tierDocuments = tiers?.documents.map { ids in ids.compactMap { byID[$0] } } ?? []
-        scheduleTiers()
-    }
+    /// Today's new cards, by their IDs, as Today last read its queue: the Tiers' first day.
+    var queuedNewCards: Set<Int64> { Set(today?.cards.filter(\.isNew).map(\.id) ?? []) }
 
-    /// When the Tiers' new cards come: today's queue's today, as Today last
-    /// read it, and the others at each Tier's new cards a day.
+    /// When the Tiers' new cards come, again: Today was read, or the limits changed.
     func scheduleTiers() {
-        let queued = Set(today?.cards.filter(\.isNew).map(\.id) ?? [])
-        tierSchedule = tiers?.schedule(today: queued, limits: dailyNewCards)
+        for list in lists.values { list.scheduleTiers() }
     }
 
     /// The decks of documents a list read: a document with no cards has none.
@@ -1010,10 +667,7 @@ final class BrowserModel {
         let moving = documentIDs.filter { deckID(of: $0).map { $0 != deck } ?? false }
         guard !moving.isEmpty else { return }
         for documentID in moving { await move(documentID, to: deck) }
-        if listed == .tiers {
-            let selected = titleSelection
-            reveal(listDocuments.first { moving.contains($0.id) && selected.contains($0.id) }?.id)
-        }
+        if listed == .tiers { shown.reveal(moving) }
         // Once, after all of them.
         await queueChanged()
     }
@@ -1033,10 +687,8 @@ final class BrowserModel {
         if contents?.docID == documentID { contents?.deckID = deck }
         // A card of it shown in the study window takes its new Tier for the notes made from it.
         collection.review?.moved(documentID, to: deck)
-        if let tier = tierDecks.firstIndex(of: deck), tiers != nil {
-            tiers?.move(documentID, toTier: tier, deck: deck)
-            showTiers()
-            sortRows()
+        if let tier = tierDecks.firstIndex(of: deck) {
+            for list in lists.values { list.move(documentID, toTier: tier, deck: deck) }
         }
     }
 
@@ -1252,8 +904,7 @@ final class BrowserModel {
         }
         // A card of them shown in the study window takes the bookmark too.
         for noteID in noteIDs { collection.review?.bookmarkChanged(noteID: noteID, to: bookmark) }
-        sortRows()
-        makeCardRows()
+        for list in lists.values { list.makeCardRows() }
         if listed == .bookmarks { await loadList() }
     }
 
@@ -1324,7 +975,7 @@ final class BrowserModel {
     func delete(_ documents: [IRDocument]) async {
         guard let store, canDelete(documents) else { return }
         let ids = documents.map(\.id)
-        showNext(after: Set(ids))
+        for list in lists.values { list.showNext(after: Set(ids)) }
         do {
             try await inBackground { for id in ids { try store.deleteDocument(id) } }
         } catch {
@@ -1337,32 +988,12 @@ final class BrowserModel {
         await reload()
     }
 
-    /// If the right pane shows one of the documents, which are leaving the
-    /// list, or several documents are selected, it shows the page after the
-    /// one shown, or after the selected (before, if they were the last), alone selected.
-    private func showNext(after ids: Set<String>) {
-        let pages = previewPages
-        let several = selectsSeveral
-        severalTitleIDs = []
-        let leaving = { (page: PreviewPage) in ids.contains(page.document.id) }
-        guard let shown = listPage, leaving(shown) || several,
-            let first = several ? pages.firstIndex(where: leaving) : pages.firstIndex { $0.id == shown.id },
-            let last = several ? pages.lastIndex(where: leaving) : first
-        else { return }
-        listPageID = (pages[(last + 1)...].first { !leaving($0) } ?? pages[..<first].last { !leaving($0) })?.id
-    }
-
-    /// Opens the document's page over the list, from the list's documents or a Tier, or once it is imported.
-    func open(documentID: String) {
-        guard pageDocumentID != documentID else { return }
-        path.append(.document(documentID))
-    }
-
-    /// Opens an author's, a classification's, a subject's, a type's or a website's page over the list
-    /// shown as those, as a document's opens over the list shown as documents.
+    /// Opens a page over the one shown: a document's, from a list's documents or a Tier or once it is
+    /// imported, or an author's, a classification's, a subject's, a type's or a website's, from a list
+    /// shown as those.
     func open(_ item: SidebarItem) {
         guard listPosition.item != item else { return }
-        path.append(.list(item))
+        path.append(Page(item: item, depth: path.count + 1))
     }
 
     // MARK: - Get Info
@@ -1609,9 +1240,9 @@ final class BrowserModel {
         if listed == .dossier(id) { Task { await loadList() } }
     }
 
-    /// The dossier the list shows, for Delete Dossier and Remove from Dossier.
+    /// The dossier shown, or the one a document's page is open over, for Delete Dossier and Remove from Dossier.
     var listedDossier: IRDossier? {
-        guard case .dossier(let id) = listed else { return nil }
+        guard case .dossier(let id) = pages.last(where: { $0?.document == nil }) else { return nil }
         return dossiers.first { $0.id == id }
     }
 
@@ -1665,12 +1296,10 @@ final class BrowserModel {
     func remove(_ documents: [IRDocument]) async {
         guard let dossier = listedDossier, let index = dossiers.firstIndex(of: dossier) else { return }
         let ids = Set(documents.map(\.id))
-        showNext(after: ids)
+        for list in lists.values { list.showNext(after: ids) }
         dossiers[index].documents.removeAll { ids.contains($0) }
         saveDossiers()
-        if let id = pageDocumentID, ids.contains(id), let page = path.firstIndex(of: .document(id)) {
-            path.removeSubrange(page...)
-        }
+        if let page = path.firstIndex(where: { $0.item.document.map(ids.contains) == true }) { path.removeSubrange(page...) }
         await loadList()
     }
 
@@ -1729,13 +1358,10 @@ final class BrowserModel {
         return isFavorite(page) || !searchesSmartDossier(page)
     }
 
-    /// The page shown, for File ▸ Add to Favorites and the More menu: the document's page, else the list's
-    /// dossier, author or the like, or the search of either or of a list at the top; none for the lists at
+    /// The page shown, for File ▸ Add to Favorites and the More menu: a document, a
+    /// dossier, an author or the like, or the search of any of them or of a list at the top; none for the lists at
     /// the top themselves, which always have their rows.
-    var shownPage: SidebarItem? {
-        if let page = shownDocumentPage { return page }
-        return listedPage?.favorite == nil ? nil : listedPage
-    }
+    var shownPage: SidebarItem? { shown.page?.favorite == nil ? nil : shown.page }
 
     /// Add to Favorites: the items go after the favorites there, as documents go into a dossier; or,
     /// all favorites already, Remove from Favorites takes them out, and a chosen one gives way to the
@@ -1753,7 +1379,6 @@ final class BrowserModel {
     }
 
     /// Puts favorites dragged in the sidebar where they were dropped, as dossiers are (moveDossiers).
-    /// Those not shown, whose author or the like no document has, go after the others.
     func moveFavorites(from offsets: IndexSet, to destination: Int) {
         var shown = favoriteItems.compactMap(\.favorite)
         shown.move(fromOffsets: offsets, toOffset: destination)
@@ -1811,31 +1436,8 @@ final class BrowserModel {
         }
     }
 
-    /// What a Study button studies the cards of: a sidebar row's list, or a document whose page is shown.
-    enum StudyTarget: Hashable {
-        case list(SidebarItem)
-        case document(String)
-
-        /// The list's row, or the document's.
-        var item: SidebarItem {
-            switch self {
-            case .list(let item): item
-            case .document(let id): .document(id)
-            }
-        }
-    }
-
-    /// The list shown, whose cards the Study buttons study, or the document
-    /// whose page is shown; nil while it is read.
-    var studyList: StudyTarget? {
-        if let page = shownDocumentPage { return pageContents == nil ? nil : studyTarget(of: page) }
-        return list == nil ? nil : listedPage.map(studyTarget)
-    }
-
-    /// What a page's Study button studies: a list, a document, or the search of either.
-    func studyTarget(of page: SidebarItem) -> StudyTarget {
-        if case .document(let id) = page { .document(id) } else { .list(page) }
-    }
+    /// The page shown, whose cards the Study buttons study; nil while it is read.
+    var studyList: SidebarItem? { loading || shown.list == nil ? nil : shown.page }
 
     /// Whether the browser shows a document's page, whose Study buttons Study ▸ Study Document has; else
     /// Study ▸ Study List, for the list shown.
@@ -1848,21 +1450,20 @@ final class BrowserModel {
     /// it has neither New nor All.
     /// A search's page has its page's choices: a document's, the Today page's, or a list's. Its All is
     /// its cards, not Anki's queue.
-    static func studyChoices(for target: StudyTarget) -> [StudyChoice] {
-        switch target {
-        case .list(.today): [.all, .new, .review]
-        case .list(.search(_, .document(let id))): studyChoices(for: .document(id))
-        case .list(.search(_, let page)): studyChoices(for: .list(page))
+    static func studyChoices(for page: SidebarItem) -> [StudyChoice] {
+        switch page {
+        case .today: [.all, .new, .review]
         case .document: [.new, .review]
-        case .list: [.review]
+        case .search(_, let page): studyChoices(for: page)
+        case .recentlyStudied, .bookmarks, .reminders, .collection, .tiers, .dossier, .info: [.review]
         }
     }
 
     /// The choice each Study button with a menu has (the Today page's and a document's page's): the
     /// last one chosen from its menu or the Study menu, its first choice to begin with.
-    private var studyChoiceMade: [StudyTarget: StudyChoice] = [:]
-    func studyChoice(for target: StudyTarget) -> StudyChoice {
-        studyChoiceMade[target] ?? Self.studyChoices(for: target)[0]
+    private var studyChoiceMade: [SidebarItem: StudyChoice] = [:]
+    func studyChoice(for page: SidebarItem) -> StudyChoice {
+        studyChoiceMade[page] ?? Self.studyChoices(for: page)[0]
     }
 
     /// What a Study button, or Study ▸ Study List or Study Document, studies for the list shown or
@@ -1878,13 +1479,13 @@ final class BrowserModel {
     /// session starts (StudySource.collectionReview). Nil while the list is read, or for a choice
     /// the list doesn't have (studyChoices).
     func studySource(_ choice: StudyChoice) -> StudySource? {
-        guard let list = studyList, Self.studyChoices(for: list).contains(choice) else { return nil }
-        if list == .list(.today), choice == .all { return .queue }
-        if list == .list(.collection) { return .collectionReview }
-        guard let cards = shownCards?.filter(choice.includes) else { return nil }
-        let name = switch list {
-        case .list(.today), .list(.recentlyStudied), .list(.bookmarks), .list(.reminders), .list(.search): name(of: list.item)
-        case .list, .document: quotedName(of: list.item)
+        guard let page = studyList, Self.studyChoices(for: page).contains(choice) else { return nil }
+        if page == .today, choice == .all { return .queue }
+        if page == .collection { return .collectionReview }
+        guard let cards = shown.list?.cards.filter(choice.includes) else { return nil }
+        let name = switch page {
+        case .today, .recentlyStudied, .bookmarks, .reminders, .search: name(of: page)
+        case .collection, .tiers, .dossier, .document, .info: quotedName(of: page)
         }
         let title = switch choice {
         case .all: "all the cards of \(name)"
@@ -1897,20 +1498,20 @@ final class BrowserModel {
     /// A choice made from a Study button or the Study menu: its cards are studied, and it becomes the
     /// Study button's choice for the list or the document.
     func choose(_ choice: StudyChoice) -> StudySource? {
-        if let list = studyList { studyChoiceMade[list] = choice }
+        if let page = studyList { studyChoiceMade[page] = choice }
         return studySource(choice)
     }
 
     /// Whether the list or the document has the choice and the choice has cards to study, for its
     /// button and menu item. The Today page's All, Anki's queue, always applies.
     func canStudy(_ choice: StudyChoice) -> Bool {
-        guard let list = studyList, Self.studyChoices(for: list).contains(choice) else { return false }
-        if list == .list(.today), choice == .all { return true }
-        return shownCards?.contains { choice.includes($0) && $0.isStudiable } == true
+        guard let page = studyList, Self.studyChoices(for: page).contains(choice) else { return false }
+        if page == .today, choice == .all { return true }
+        return shown.list?.cards.contains { choice.includes($0) && $0.isStudiable } == true
     }
 
     /// What Study studies for a row (its context menu, double-clicking it, Study ▸ Study Card or Study
-    /// Paragraph): in a list as Cards, the card; as Paragraphs and on a document's page,
+    /// Paragraph): as Cards, the card; as Paragraphs,
     /// the paragraph card and the cards made from its paragraph, read from
     /// its document as it is now, in the order Anki studies cards: the Custom Study Session's Due order,
     /// reviews by due date and new cards by their new card position, and Anki's queue putting the new
@@ -1930,70 +1531,10 @@ final class BrowserModel {
             title: row.number.map { "the cards of paragraph \($0.formatted()) of \(title)" } ?? "the cards of a paragraph of \(title)"))
     }
 
-    /// The cards of the document whose page is shown, or of the list shown; nil while they are read.
-    private var shownCards: [IRBrowserCard]? {
-        if pageDocumentID != nil { return pageContents.map { _ in pageParagraphs.flatMap { [$0.card] + $0.cards } } }
-        return list?.cards
-    }
-
     // MARK: -
 
-    /// Sorts the rows of the list's documents, the Tiers and the document's page, keeping
-    /// their own order among rows that sort alike (a stable sort), and lists the authors and the like.
-    func sortRows() {
-        let titleSort = titleSort
-        titleRows = listTitles.map {
-            TitleRow(document: $0, progress: list?.progress[$0.id], lastStudied: list?.documentLastStudied[$0.id])
-        }.stablySorted(using: titleSort)
-        infoRows = listView.field.map { field in
-            Set(titleRows.flatMap { $0.document.values(of: field) })
-                .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
-                .map(InfoRow.init)
-                .stablySorted(using: infoSort)
-        } ?? []
-        tierRows = tierDocuments.map { documents in
-            // In their order: Tiers' columns don't sort.
-            documents.map {
-                TitleRow(document: $0, progress: tiers?.progress[$0.id], lastStudied: tiers?.lastStudied[$0.id])
-            }
-        }
-        sortPageRows()
-    }
-
-    /// A column header of the cards was clicked, or another list's or view's sort applies.
-    func cardSortChanged() {
-        if cardSort != cardRows.sort { makeCardRows(newTable: true) }
-    }
-
-    /// A column header of a document's page was clicked.
-    func pageSortChanged() {
-        sortPageRows()
-        pageTableID += 1
-    }
-
-    /// Makes the rows of the list's cards and its paragraph cards again, off the main actor, as there may
-    /// be thousands; they are shown once they are made, unless more has changed since.
-    private func makeCardRows(newTable: Bool = false) {
-        cardSorting?.cancel()
-        guard let listed else { return }
-        let list = list
-        cardSorting = Task {
-            let rows = await cardRows(of: list, in: listed)
-            guard !Task.isCancelled else { return }
-            if newTable { cardTableID += 1 }
-            show(rows)
-        }
-    }
-
-    private func show(_ rows: [ListView: CardRows]) {
-        cardSorting?.cancel()
-        listRows = rows
-        // Cards stay selected where they still are.
-        listCardSelection.formIntersection(cardRows.chosen(listCardSelection).map(\.id))
-    }
-
     /// The rows of a list's cards and of its paragraph cards, both, so that the other view shows at once.
-    private func cardRows(of list: IRList?, in item: SidebarItem) async -> [ListView: CardRows] {
+    func cardRows(of list: IRList?, in item: SidebarItem) async -> [ListView: CardRows] {
         guard let list else { return [:] }
         let bookmarks = bookmarks
         let sort = (cards: cardSort(of: item, as: .cards), paragraphs: cardSort(of: item, as: .paragraphs))
@@ -2014,61 +1555,6 @@ final class BrowserModel {
             return [
                 .cards: CardRows(cards, sortedBy: sort.cards), .paragraphs: CardRows(paragraphs, sortedBy: sort.paragraphs),
             ]
-        }
-    }
-
-    private func sortPageRows() {
-        let numbers = Dictionary((pageContents?.paragraphs ?? []).enumerated().map { ($1.id, $0 + 1) }) { first, _ in first }
-        pageRows = CardRows(pageParagraphs.map { paragraph in
-            CardRow(
-                id: paragraph.id, number: numbers[paragraph.id], card: paragraph.card, bookmark: bookmarks.state(ofParagraph: paragraph.card),
-                leeches: paragraph.leeches, isStudiable: paragraph.isStudiable, lastStudied: paragraph.lastStudied)
-        }, sortedBy: pageSort)
-        pageSelection.formIntersection(pageRows.chosen(pageSelection).map(\.id))
-    }
-
-    /// The paragraph cards of the document's page shown, in its order: those its search finds while
-    /// it is searched, once they are found.
-    private var pageParagraphs: [IRBrowserParagraph] {
-        let all = pageContents?.paragraphs ?? []
-        guard let pageSearch, let found = pageFound, found.search == pageSearch else { return all }
-        return all.filter { found.notes.contains($0.card.card.noteID) }
-    }
-
-    /// A document's page's search: the document and the query.
-    struct PageSearch: Hashable {
-        let documentID: String
-        let query: String
-    }
-    var pageSearch: PageSearch? {
-        pageDocumentID.flatMap { pageQuery.isEmpty ? nil : PageSearch(documentID: $0, query: pageQuery) }
-    }
-    /// The page's search, and the notes of the paragraph cards it found, by Anki's search.
-    private var pageFound: (search: PageSearch, notes: Set<Int64>)?
-    /// What the page's search is made again for: another search, or the document read again.
-    var pageSearchKey: [AnyHashable] { [pageSearch, documentRevision] }
-
-    /// Searches the document's page shown, as a list is searched (searched(_:for:from:)), and shows
-    /// the paragraph cards found, in a new table, as a list searched has.
-    func searchPage() async {
-        guard let store, let search = pageSearch else {
-            if pageFound != nil {
-                pageFound = nil
-                sortPageRows()
-                pageTableID += 1
-            }
-            return
-        }
-        do {
-            let notes = try await inBackground {
-                try store.paragraphNotes(matching: store.search(forText: search.query, inDocuments: [search.documentID]))
-            }
-            guard pageSearch == search else { return }
-            pageFound = (search, notes)
-            sortPageRows()
-            pageTableID += 1
-        } catch {
-            self.error = error.localizedDescription
         }
     }
 

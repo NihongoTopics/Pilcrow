@@ -171,7 +171,7 @@ private struct MenuCommands: Commands {
             // For the list the browser shows, its documents together, as its row's context menu and the
             // More menu have it: named for the list, as Study ▸ Study List is, and as Reminders' Pin List
             // and Mail's Rename Mailbox… name what they are for, beside the document's.
-            let listSubject = browser?.listedPage?.statisticsSubject
+            let listSubject = browser?.shown.page?.statisticsSubject
             Button("Show List Statistics") { if let listSubject { openWindow.statistics(of: listSubject) } }
                 .disabled(listSubject == nil || model.deck == nil)
             // For the page shown, as the More menu has it: the document's page, or the list's dossier, author
@@ -580,14 +580,14 @@ func tierPicker(
     }
 }
 
-/// View ▸ as Paragraphs … as Websites, at the top, as Music's View menu has
-/// as Playlist … as Genres for a playlist, checked as the list shown is
+/// View ▸ as Cards … as Types, at the top, as Music's View menu has
+/// as Playlist … as Genres for a playlist, checked as the page shown is
 /// shown; with ⌘1 to ⌘8, as Finder's as Icons … as Gallery have ⌘1 to ⌘4.
-/// Dimmed for Tiers and a document's page, which have none of them.
+/// Dimmed for Tiers, which has none of them.
 @MainActor @ViewBuilder
 func listViewToggles(_ browser: BrowserModel?) -> some View {
     ForEach(Array(BrowserModel.ListView.allCases.enumerated()), id: \.element) { index, view in
-        Toggle(view.title, isOn: Binding { browser?.listView == view } set: { _ in browser?.listView = view })
+        Toggle(view.title, isOn: Binding { browser?.shown.view == view } set: { _ in browser?.shown.view = view })
             .keyboardShortcut(KeyEquivalent(Character(String(index + 1))))
     }
     .disabled(browser?.switchesView != true)

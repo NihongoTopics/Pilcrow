@@ -4,15 +4,15 @@ import Foundation
 /// What the browser shows, apart from the state it is in (BrowserModel): the sidebar's rows and
 /// Settings ▸ Sidebar's items, a list's views, the rows of each table, and the sorts kept for them.
 extension BrowserModel {
-    /// The views of a list (View ▸ as Paragraphs … as Types), as Music's View menu has as Songs,
+    /// The views of a list (View ▸ as Cards … as Types), as Music's View menu has as Songs,
     /// as Albums, as Artists, as Composers and as Genres for a playlist. Each lists what it is named
-    /// for: the list's paragraph cards; the documents they belong to, as Albums lists the albums of
-    /// the songs; and those documents' authors, subjects, classifications, websites or types, as
-    /// Artists lists the artists, in the fields' order (IRInfoField).
+    /// for: the list's cards; the paragraph cards of their paragraphs; the documents they belong to, as
+    /// Albums lists the albums of the songs; and those documents' authors, subjects, classifications,
+    /// websites or types, as Artists lists the artists, in the fields' order (IRInfoField).
     enum ListView: String, CaseIterable {
-        case paragraphs, documents, authors, subjects, classifications, websites, types
+        case cards, paragraphs, documents, authors, subjects, classifications, websites, types
 
-        static let allCases: [ListView] = [.paragraphs, .documents] + IRInfoField.allCases.map(ListView.init)
+        static let allCases: [ListView] = [.cards, .paragraphs, .documents] + IRInfoField.allCases.map(ListView.init)
 
         /// The view that lists a field's values.
         init(_ field: IRInfoField) {
@@ -28,7 +28,7 @@ extension BrowserModel {
         /// What the view lists of the documents.
         var field: IRInfoField? {
             switch self {
-            case .paragraphs, .documents: nil
+            case .cards, .paragraphs, .documents: nil
             case .authors: .author
             case .subjects: .subject
             case .classifications: .classification
@@ -37,10 +37,18 @@ extension BrowserModel {
             }
         }
 
-        /// Its menu item, "as Documents", as Music's "as Albums".
-        var title: String {
-            "as " + (field?.plural ?? (self == .paragraphs ? "Paragraphs" : "Documents"))
+        /// What it lists: "Documents".
+        var name: String {
+            switch self {
+            case .cards: "Cards"
+            case .paragraphs: "Paragraphs"
+            case .documents: "Documents"
+            default: field?.plural ?? ""
+            }
         }
+
+        /// Its menu item, "as Documents", as Music's "as Albums".
+        var title: String { "as " + name }
     }
 
     /// An author, subject, classification, website or type of the list's documents, as Music's
@@ -79,7 +87,7 @@ extension BrowserModel {
         var lastStudiedValue: Date { lastStudied ?? .distantPast }
 
         /// The sort a list's documents have until a column header is clicked, the
-        /// documents' side of its Paragraphs' sort: Recently Studied's by Last
+        /// documents' side of its cards' sort: Recently Studied's by Last
         /// Studied, the most recent first; every other list's by Date Created,
         /// the oldest first. Tiers' rows aren't sorted.
         static func defaultSort(of item: SidebarItem) -> [KeyPathComparator<TitleRow>] {
@@ -155,45 +163,46 @@ extension BrowserModel {
         }
     }
 
-    /// A paragraph card in Paragraphs or on a document's page, with what its
-    /// columns show and sort by; its ID is the list's selection's. A number
+    /// A card in a list as Cards, or a paragraph card in a list as Paragraphs or on a document's page,
+    /// with what its columns show and sort by; its ID is the list's selection's. As Cards, the row is
+    /// about its card alone; a paragraph card's is about the cards made from its paragraph too. A number
     /// not read yet sorts last, as does the due date of a new card; one never
     /// studied sorts as studied before all the others.
-    struct ParagraphRow: Identifiable {
+    struct CardRow: Identifiable {
         let id: String
-        /// Its number in its document, as the document's page numbers its paragraph cards.
+        /// Its paragraph's number in its document, as the document's page numbers its paragraph cards.
         let number: Int?
         let card: IRBrowserCard
         /// Its bookmark: on itself, on a card made from its paragraph only, or none.
         let bookmark: IRBookmarkState
-        /// The leeches among its cards (itself and the cards made from its paragraph), for the mark before its text.
+        /// The leeches among its cards, for the mark before its text.
         let leeches: Int
-        /// Whether Anki would study one of its cards (itself or one made from its paragraph): not
-        /// all suspended or buried. Study is for these.
+        /// Whether Anki would study one of its cards: not all suspended or buried. Study is for these.
         let isStudiable: Bool
-        /// When the last studied of its cards (itself or one made from its paragraph) was studied.
+        /// When the last studied of its cards was studied.
         let lastStudied: Date?
         var numberValue: Int { number ?? .max }
         var lastStudiedValue: Date { lastStudied ?? .distantPast }
         var text: String { card.title }
+        var kind: String { card.card.kind.title }
         var due: Date { card.due ?? .distantFuture }
         var created: Date { card.created }
 
         /// The comparator each column's header makes, by the column's
-        /// customization ID (BrowserView's paragraphTable), for saving sorts.
-        static var sortColumns: [String: KeyPathComparator<ParagraphRow>] {
+        /// customization ID (BrowserView's cardTable), for saving sorts.
+        static var sortColumns: [String: KeyPathComparator<CardRow>] {
             [
                 "bookmark": .init(\.bookmark), "paragraphNumber": .init(\.numberValue), "text": .init(\.text, comparator: .localizedStandard),
-                "due": .init(\.due), "created": .init(\.created),
+                "kind": .init(\.kind, comparator: .localizedStandard), "due": .init(\.due), "created": .init(\.created),
                 "lastStudied": .init(\.lastStudiedValue),
             ]
         }
 
-        /// The sort a list's Paragraphs has until a column header is clicked:
+        /// The sort a list's cards and its paragraph cards have until a column header is clicked:
         /// Recently Studied's by Last Studied, the most recent first; every
         /// other list's by Date Created, the oldest first, which keeps each
         /// document's paragraph cards together, in the order import made them.
-        static func defaultSort(of item: SidebarItem) -> [KeyPathComparator<ParagraphRow>] {
+        static func defaultSort(of item: SidebarItem) -> [KeyPathComparator<CardRow>] {
             switch item {
             case .recentlyStudied: [KeyPathComparator(\.lastStudiedValue, order: .reverse)]
             case .today, .bookmarks, .reminders, .dossier, .collection, .info, .document: [sortColumns["created"]!]
@@ -203,9 +212,29 @@ extension BrowserModel {
         }
     }
 
-    /// The sidebar's rows: Today, Recently Studied (the paragraph cards of the
-    /// cards studied last), Bookmarks (the paragraph cards with a
-    /// bookmark), Reminders (the documents with a reminder), Collection (every document) and Tiers at the top,
+    /// The rows of a list as Cards or as Paragraphs, or of a document's page, sorted.
+    struct CardRows: Sendable {
+        let rows: [CardRow]
+        /// The sort they have.
+        let sort: [KeyPathComparator<CardRow>]
+        /// Their documents, each once, in their order.
+        let documentIDs: [String]
+        /// Where each row is, by its ID.
+        private let places: [String: Int]
+
+        init(_ rows: [CardRow] = [], sortedBy sort: [KeyPathComparator<CardRow>] = []) {
+            self.rows = rows.stablySorted(using: sort)
+            self.sort = sort
+            documentIDs = BrowserModel.documentIDs(of: self.rows)
+            places = Dictionary(self.rows.enumerated().map { ($1.id, $0) }) { first, _ in first }
+        }
+
+        /// The rows with the IDs, in their order.
+        func chosen(_ ids: Set<String>) -> [CardRow] { ids.compactMap { places[$0] }.sorted().map { rows[$0] } }
+    }
+
+    /// The sidebar's rows: Today, Recently Studied (the cards studied last),
+    /// Bookmarks (the cards with a bookmark), Reminders (the documents with a reminder), Collection (every document) and Tiers at the top,
     /// the favorites under Favorites (dossiers, documents, authors, subjects, classifications, websites
     /// and types, IRInfoField, and searches), and the dossiers under Dossiers.
     enum SidebarItem: Hashable {
@@ -294,7 +323,24 @@ extension BrowserModel {
             }
         }
 
-        /// What its view and sorts are saved under. A search's are its page's: it shows the page's
+        /// What the page lists, which its header says under its title and its list is shown as until
+        /// another view is chosen (Junichi, 2026-12-16): the cards studied today, studied last or bookmarked;
+        /// the paragraph cards a search finds; or documents. So a Smart Dossier and the search it was made
+        /// from, with the same title, are told apart in any view.
+        var unit: ListView {
+            switch self {
+            case .today, .recentlyStudied, .bookmarks: .cards
+            case .search, .document: .paragraphs
+            case .reminders, .collection, .tiers, .dossier, .info: .documents
+            }
+        }
+
+        /// What its view is saved under. A search has one of its own, whatever it searches its page for.
+        var viewKey: String {
+            if case .search = self { "search \(storageKey)" } else { storageKey }
+        }
+
+        /// What its sorts are saved under. A search's are its page's: it shows the page's
         /// paragraph cards, as the page shows them.
         var storageKey: String {
             switch self {

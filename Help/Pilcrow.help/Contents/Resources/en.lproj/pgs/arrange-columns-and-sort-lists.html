@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 	<meta charset="UTF-8">
-	<meta name="description" content="Show, hide and arrange the columns of the browser’s lists, and sort documents and paragraph cards by any column.">
-	<meta name="keywords" content="column, columns, sort, sorting, order, documents, paragraphs, Tiers, Last Studied, Date Published, Date Created, Due Date, paragraph number">
+	<meta name="description" content="Show, hide and arrange the columns of the browser’s lists, and sort documents, paragraph cards and cards by any column.">
+	<meta name="keywords" content="column, columns, sort, sorting, order, documents, paragraphs, cards, Kind, Tiers, Last Studied, Date Published, Date Created, Due Date, paragraph number">
 	<link rel="stylesheet" href="../../Shared/sty/help.css">
 	<title>Arrange columns and sort lists</title>
 </head>
@@ -18,7 +18,7 @@
 		<li>To move a column, drag its header to the left or right.</li>
 		<li>To change a column’s width, drag the edge of its header.</li>
 	</ul>
-	<p>Pilcrow keeps the columns you choose, their order and their widths after you quit. Lists shown as documents have one arrangement for all. So do lists shown as paragraphs, and so do documents’ pages. Tiers has its own.</p>
+	<p>Pilcrow keeps the columns you choose, their order and their widths after you quit. Lists shown as documents have one arrangement for all. So do lists shown as cards, lists shown as paragraphs, and documents’ pages. Tiers has its own.</p>
 
 	<h2>Columns of documents and Tiers</h2>
 	<p>Each row is a document. To begin with, a list shown as documents shows Title, Progress, Comprehension and Health. Tiers shows Title, New Cards, Starts and Finishes. Only Tiers has New Cards, Starts and Finishes.</p>
@@ -55,18 +55,33 @@
 			<tr><td>Last Studied</td><td>The day you last studied the paragraph card or a card made from its paragraph. A reminder doesn’t count as studying. Empty if you have never studied one.</td></tr>
 		</tbody>
 	</table>
+
+	<h2>Columns of cards</h2>
+	<p>Each row is a card: a paragraph card, or a card made from a paragraph. To begin with, a list shown as cards shows the bookmark, ¶, Text, Kind and Due Date.</p>
+	<table>
+		<thead><tr><th>Column</th><th>Shows</th></tr></thead>
+		<tbody>
+			<tr><td>Bookmark</td><td>A filled bookmark if the card is bookmarked</td></tr>
+			<tr><td>¶</td><td>The number of the card’s paragraph on its document’s page</td></tr>
+			<tr><td>Text</td><td>The first line of the card</td></tr>
+			<tr><td>Kind</td><td>Paragraph for a paragraph card, or the kind of card made from a paragraph, such as Cloze</td></tr>
+			<tr><td>Due Date</td><td>The day the card is due. Empty for a new card.</td></tr>
+			<tr><td>Date Created</td><td>The day the card was made</td></tr>
+			<tr><td>Last Studied</td><td>The day you last studied the card. Empty if you have never studied it.</td></tr>
+		</tbody>
+	</table>
 	<p>Some columns appear a moment after the list. On the Today page, these are ¶, Last Studied and the documents’ percentages. In Recently Studied, they are ¶ and the percentages.</p>
 
 	<h2>Sort a list</h2>
 	<p>Click a column’s header to sort the rows by that column. Click the header again to sort them the other way. Rows with the same value in that column stay in the list’s starting order (see below).</p>
 	<p>You can’t sort Tiers. Under each Tier, the documents with new cards come first, in the order their first new cards come. The other documents follow, in the order you imported them.</p>
 	<p>When you sort from the lowest or earliest, a row with an empty ¶ or Due Date comes last. A row with an empty Last Studied, an empty info field or a percentage that hasn’t appeared yet comes first. When you sort the other way, those rows go to the other end.</p>
-	<p>Pilcrow keeps each sort after you quit. Every list in the sidebar has one sort for its documents, one for its paragraph cards and one for its authors, subjects, classifications, websites and types, and each document’s page has its own.</p>
+	<p>Pilcrow keeps each sort after you quit. Every list in the sidebar has one sort for its documents, one for its paragraph cards, one for its cards and one for its authors, subjects, classifications, websites and types, and each document’s page has its own.</p>
 
 	<h3>The starting order</h3>
-	<p>Until you click a header, a list’s documents and paragraph cards are sorted as in this table, so that both list the documents in the same order.</p>
+	<p>Until you click a header, a list’s documents, paragraph cards and cards are sorted as in this table, so that they all list the documents in the same order.</p>
 	<table>
-		<thead><tr><th>List</th><th>Documents</th><th>Paragraph cards</th></tr></thead>
+		<thead><tr><th>List</th><th>Documents</th><th>Paragraph cards and cards</th></tr></thead>
 		<tbody>
 			<tr><td>Recently Studied</td><td>By Last Studied, the most recent first</td><td>By Last Studied, the most recent first</td></tr>
 			<tr><td>Today, Bookmarks, Reminders, Collection, a dossier, an author, a subject, a classification, a website and a type</td><td>By Date Created, the oldest first</td><td>By Date Created, the oldest first</td></tr>

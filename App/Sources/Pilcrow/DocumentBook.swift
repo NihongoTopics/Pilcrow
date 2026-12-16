@@ -42,6 +42,16 @@ enum DocumentBook {
         }
         """
 
+    /// Scrolls a window that shows a document to one of its paragraphs, which starts a little below the
+    /// top, at once, as a heading chosen in a table of contents is shown. A paragraph no longer in the
+    /// document leaves it where it is.
+    static let paragraphScript = """
+        const irShowParagraph = (view, paragraph) => {
+            const block = view.document.querySelector(`[data-ir="${CSS.escape(paragraph)}"]`);
+            if (block) { view.scrollBy(0, block.getBoundingClientRect().top - 24); }
+        };
+        """
+
     /// The book: a warm off-white page (dark in Dark Mode), a book serif, and
     /// for Japanese the Hiragino Mincho face, at a size that leaves the
     /// title, the opening and the shape of the text in view together; a
@@ -137,6 +147,8 @@ extension FocusedValues {
 struct DocumentPageView: View {
     let file: URL
     let modified: Date?
+    /// The paragraph to show the document at (its data-ir), as it is chosen.
+    var paragraph: String? = nil
     /// The page, when the view around this one uses it too (DocumentWindow's table of contents).
     var shared: Book?
 
@@ -160,12 +172,13 @@ struct DocumentPageView: View {
         }
         .onChange(of: file) { show() }
         .onChange(of: modified) { show() }
+        .onChange(of: paragraph) { show() }
         .focusedSceneValue(\.places, book.map { book in Places(back: book.canGo(back: true), forward: book.canGo(back: false)) { book.go(back: $0) } })
     }
 
     private func show() {
         book?.links.openURL = openURL
-        book?.show(file, modified: modified)
+        book?.show(file, modified: modified, at: paragraph)
     }
 
     /// The page a document is shown in. The document is loaded from its address in the media
@@ -187,6 +200,7 @@ struct DocumentPageView: View {
         /// The document's table of contents, read from the page once it has loaded.
         private(set) var contents: [Heading] = []
         @ObservationIgnored private var shown: (file: URL, modified: Date?)?
+        @ObservationIgnored private var paragraph: String?
         private static let headings = "h1, h2, h3, h4, h5, h6"
 
         init() {
@@ -195,14 +209,20 @@ struct DocumentPageView: View {
                 source: DocumentBook.paperScript,
                 injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient))
             configuration.userContentController.addUserScript(WKUserScript(
-                source: DocumentBook.bookScript,
+                source: DocumentBook.bookScript + DocumentBook.paragraphScript,
                 injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
             webPage = WebPage(configuration: configuration, navigationDecider: links)
         }
 
-        /// A file that changed is loaded again where it is, keeping the place and the history.
-        func show(_ file: URL, modified: Date?) {
-            guard shown?.file != file || shown?.modified != modified else { return }
+        /// A file that changed is loaded again where it is, keeping the place and the history. A paragraph
+        /// given is shown as it changes, and once the file has loaded.
+        func show(_ file: URL, modified: Date?, at paragraph: String? = nil) {
+            let moved = paragraph != self.paragraph
+            self.paragraph = paragraph
+            guard shown?.file != file || shown?.modified != modified else {
+                if moved { Task { await showParagraph() } }
+                return
+            }
             let again = shown?.file == file
             shown = (file, modified)
             let address = MediaSchemeHandler.baseURL.appending(path: file.lastPathComponent)
@@ -219,8 +239,15 @@ struct DocumentPageView: View {
                 }
                 // A later file came while this one loaded.
                 guard shown?.file == file, shown?.modified == modified else { return }
+                await showParagraph()
                 contents = await readContents()
             }
+        }
+
+        private func showParagraph() async {
+            guard let paragraph else { return }
+            _ = try? await webPage.callJavaScript(
+                "irShowParagraph(window, paragraph);", arguments: ["paragraph": paragraph], contentWorld: .defaultClient)
         }
 
         // MARK: Table of contents

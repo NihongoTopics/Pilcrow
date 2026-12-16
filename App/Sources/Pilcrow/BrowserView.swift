@@ -5,9 +5,8 @@ import WebKit
 
 /// The browser window, laid out like an album in Music but quieter: Today,
 /// Collection and Tiers, the favorites and the dossiers in the sidebar, as Music has its playlists
-/// there; the chosen list's paragraph cards or documents as the "tracks";
-/// the selected card's preview above the paragraph card's cards, or with no
-/// card selected, the list's documents. Double-clicking a title opens its
+/// there; the chosen list's cards or documents as the "tracks"; and the preview, the list's
+/// documents, or the card selected in a list as Cards. Double-clicking a title opens its
 /// document's page over the list, with a back button in the toolbar.
 /// It is a split view of three columns, as the Human Interface Guidelines describe (Split
 /// views, Sidebars) and as Mail's window is: each column keeps its selection highlighted, and
@@ -22,21 +21,16 @@ struct BrowserView: View {
         browser = model.browser
     }
 
-    /// Which list the arrow keys move in. Tab and Shift-Tab move between the lists.
-    @FocusState private var focus: Pane?
+    /// Whether the middle column's list (the documents, the cards, a Tier or a document's page) has the
+    /// keyboard, whose arrow keys move in it. Never the sidebar, as in Finder and Music: the arrow keys
+    /// never choose a sidebar row, and a click in the sidebar leaves the keyboard in the list.
+    @FocusState private var focus: Bool
     /// Whether the window has given the middle column's list the keyboard,
     /// which it does once, when the list is first read.
     @State private var focusedAtOpen = false
     @Environment(\.openWindow) private var openWindow
     /// Whether this window is the key window.
     @Environment(\.appearsActive) private var appearsActive
-
-    /// The lists that take the keyboard: the middle column's (the documents,
-    /// Paragraphs, a Tier or a document's page) and the right pane's cards.
-    /// Not the sidebar, as in Finder and Music: the arrow keys never choose
-    /// a sidebar row, and a click in the sidebar leaves the keyboard in the
-    /// middle column's list.
-    enum Pane: Hashable { case list, cards }
 
     var body: some View {
         NavigationSplitView {
@@ -117,7 +111,7 @@ struct BrowserView: View {
             // the keyboard in the middle column's list, as Finder's files keep
             // it; but not while a dossier's name is typed.
             .simultaneousGesture(TapGesture().onEnded {
-                if browser.namingDossier == nil { focus = .list }
+                if browser.namingDossier == nil { focus = true }
             })
             // The menu bar's commands for the row Control-clicked (Context
             // menus): a list's items (ListMenuItems), or a favorite document's (DocumentMenuItems); the
@@ -149,7 +143,7 @@ struct BrowserView: View {
                 // as the message has in Mail, and takes what a wider window adds.
                 .navigationSplitViewColumnWidth(min: 400, ideal: 620)
         } detail: {
-            CardPane(browser: browser, focus: $focus)
+            PreviewPane(browser: browser)
                 // On this column, at whose end of the toolbar the field is, and not on each page of the
                 // middle one: the field stays, with the keyboard in it, as typing opens a search's page.
                 // On a page, each page pushed brings a field of its own, and the keys typed after the first
@@ -161,17 +155,6 @@ struct BrowserView: View {
                 // the search field: the split view takes no width from inside it.
                 .navigationSplitViewColumnWidth(min: 240, ideal: 580)
         }
-        // Tab and Shift-Tab go through the lists in reading order, the middle
-        // column's and then the cards, not in AppKit's key view loop, which
-        // orders views by where they start.
-        .onKeyPress(keys: [.tab, Self.backTab]) { press in
-            // The cards list is there only while a paragraph card is selected.
-            let order = browser.paragraph == nil ? Self.order.filter { $0 != .cards } : Self.order
-            guard let current = focus, let index = order.firstIndex(of: current) else { return .ignored }
-            let back = press.key == Self.backTab || press.modifiers.contains(.shift)
-            focus = order[(index + (back ? order.count - 1 : 1)) % order.count]
-            return .handled
-        }
         // The window opens with the keyboard in the middle column's list, as
         // Finder's opens with it in the files, so the arrow keys go through the
         // titles at once (it had no first responder, and the arrow keys did
@@ -180,7 +163,7 @@ struct BrowserView: View {
         .onChange(of: browser.listed == nil, initial: true) {
             guard !focusedAtOpen, browser.listed != nil else { return }
             focusedAtOpen = true
-            if focus == nil { focus = .list }
+            focus = true
         }
         // The window's name is in the Window menu; the title bar stays empty, as in Music.
         .toolbar(removing: .title)
@@ -189,7 +172,7 @@ struct BrowserView: View {
         // As the collection opens or closes, and as each day begins, for Today and what is due.
         .task(id: model.day) { await browser.reload() }
         .task(id: browser.listPosition) { await browser.loadList() }
-        .task(id: browser.contextKey) { await browser.loadContents() }
+        .task(id: browser.contextDocID) { await browser.loadContents() }
         .task(id: browser.pageSearchKey) { await browser.searchPage() }
         // Asks first, as Music asks before Delete from Library: an uncommon action
         // that can't be undone (Alerts), its button doing what was chosen, with Cancel beside it.
@@ -378,7 +361,7 @@ struct BrowserView: View {
         return listRow(
             Label {
                 if browser.namingDossier == .init(id: dossier.id, inSidebar: true) {
-                    DossierNameField(browser: browser, dossier: dossier) { focus = .list }
+                    DossierNameField(browser: browser, dossier: dossier) { focus = true }
                 } else {
                     Text(name)
                         .lineLimit(1)
@@ -392,11 +375,8 @@ struct BrowserView: View {
     }
 
     static let windowID = "browser"
-    /// The browser's one customizable toolbar; CardPane's items are in it too.
+    /// The browser's one customizable toolbar.
     static let toolbarID = "browser"
-    private static let order: [Pane] = [.list, .cards]
-    /// Shift-Tab, as AppKit reports it.
-    private static let backTab = KeyEquivalent("\u{19}")
 }
 
 private extension View {
@@ -425,18 +405,17 @@ private extension View {
     }
 
     /// A click on a list's row moves the keyboard to that list, as in Mail.
-    /// SwiftUI's List selects the row but leaves focus where it was when the
+    /// SwiftUI's table selects the row but leaves focus where it was when the
     /// document or card on the right (a web view) has it; the tap runs
-    /// alongside the List's own selection (simultaneousGesture(_:including:)).
+    /// alongside the table's own selection (simultaneousGesture(_:including:)).
     /// None while a field in it is typed in, which a click would take the keyboard from.
     func movesFocus(
-        _ focus: FocusState<BrowserView.Pane?>.Binding, to pane: BrowserView.Pane, alignment: Alignment = .leading,
-        unless typing: Bool = false
+        _ focus: FocusState<Bool>.Binding, alignment: Alignment = .leading, unless typing: Bool = false
     ) -> some View {
         frame(maxWidth: .infinity, alignment: alignment)
             .contentShape(.rect)
             .simultaneousGesture(
-                TapGesture().onEnded { focus.wrappedValue = pane }, including: typing ? .subviews : .all)
+                TapGesture().onEnded { focus.wrappedValue = true }, including: typing ? .subviews : .all)
     }
 
     /// Double-clicking a title in the list, or Return on it, opens its
@@ -467,7 +446,7 @@ private extension View {
 /// rows it adds to), and one over the middle column and the preview together. There, what
 /// makes documents comes first, as Mail's New Message does; then, after a
 /// space, Get Info and More, and at the trailing edge the search field (Search). How the list is
-/// shown is chosen in the View menu alone (as Paragraphs … as Websites), as
+/// shown is chosen in the View menu alone (as Cards … as Types), as
 /// Music's playlists' views are. Add to Favorites, Bookmark Card, Make Missing
 /// Paragraph Cards and Delete from Collection are for people who add them
 /// (defaultCustomization(_:options:)). Studying isn't in the toolbar: each
@@ -626,7 +605,7 @@ private struct Search: ViewModifier {
     }
 }
 
-/// The context menu of a title, a paragraph card or a card, and the More
+/// The context menu of a title or a card, and the More
 /// menu of a document's page: the menu bar's commands for the document it
 /// belongs to (Context menus: every item is in the menu bar too, an item that
 /// doesn't apply is left out where the menu bar dims it, and no keyboard
@@ -1032,7 +1011,7 @@ extension UTType {
 
 /// The list chosen in the sidebar (Today, Recently Studied, Collection or a dossier): its
 /// title, with under it its documents, or their paragraph cards (in their
-/// list's default sort, ParagraphRow.defaultSort), as the View menu chooses. Or Tiers: its title, as Today has it but with
+/// list's default sort, CardRow.defaultSort), as the View menu chooses. Or Tiers: its title, as Today has it but with
 /// no image, and every document under its Tier.
 /// A document's page is opened over either, and an author's, a classification's, a subject's, a
 /// type's or a website's over a list shown as those, and a search's over a list or a document's page,
@@ -1040,7 +1019,7 @@ extension UTType {
 /// to the page as it was left.
 private struct DocumentPane: View {
     @Bindable var browser: BrowserModel
-    var focus: FocusState<BrowserView.Pane?>.Binding
+    var focus: FocusState<Bool>.Binding
     let study: (StudySource) -> Void
     /// The browser's toolbar, which the list and a document's page each have.
     let toolbar: BrowserToolbar
@@ -1048,17 +1027,18 @@ private struct DocumentPane: View {
     /// Which columns the tables show, in what order and how wide, as the
     /// person arranged them (Control-click a column header), kept from one
     /// launch to the next as Finder keeps its columns: one arrangement each
-    /// for the documents, Paragraphs, the Tiers and a document's page, as Music's
+    /// for the documents, Cards, Paragraphs, the Tiers and a document's page, as Music's
     /// lists each have their own columns. (A table writes its columns' widths
     /// as it is laid out, so tables sharing one would take each other's
     /// widths, a table being put away its narrowest.)
     /// TableColumnCustomization, in the app's storage as SwiftUI keeps it.
     @AppStorage("titleColumns") private var titleColumns = TableColumnCustomization<BrowserModel.TitleRow>()
-    @AppStorage("paragraphColumns") private var paragraphColumns = TableColumnCustomization<BrowserModel.ParagraphRow>()
+    @AppStorage("cardColumns") private var cardColumns = TableColumnCustomization<BrowserModel.CardRow>()
+    @AppStorage("paragraphColumns") private var paragraphColumns = TableColumnCustomization<BrowserModel.CardRow>()
     // Not "tierColumns", the arrangement of Tiers' columns while they were the documents' and Progress,
     // Comprehension and Health showed: it would keep them shown beside the schedule's.
     @AppStorage("tierScheduleColumns") private var tierColumns = TableColumnCustomization<BrowserModel.TitleRow>()
-    @AppStorage("pageColumns") private var pageColumns = TableColumnCustomization<BrowserModel.ParagraphRow>()
+    @AppStorage("pageColumns") private var pageColumns = TableColumnCustomization<BrowserModel.CardRow>()
 
     // The lists stay in place while another list is read, with the loading
     // or empty state over them, so they keep keyboard focus and AppKit isn't
@@ -1086,7 +1066,7 @@ private struct DocumentPane: View {
         // A column header clicked (BrowserModel.titleSort).
         .onChange(of: browser.titleSort) { browser.sortRows() }
         .onChange(of: browser.infoSort) { browser.sortRows() }
-        .onChange(of: browser.paragraphSort) { browser.paragraphSortChanged() }
+        .onChange(of: browser.cardSort) { browser.cardSortChanged() }
         .onChange(of: browser.pageSort) { browser.pageSortChanged() }
         // A table made anew for another list, a new sort or another view has the keyboard if the
         // one it replaced had it. SwiftUI still has the middle column focused, in the table that
@@ -1095,15 +1075,15 @@ private struct DocumentPane: View {
         // before it is there goes to nothing while saying the list has it, so the next click in
         // the list didn't take the keyboard (macOS 27). A page opened or gone back to takes it
         // when clicked.
-        .onChange(of: browser.paragraphTableID) { keepFocus() }
+        .onChange(of: browser.cardTableID) { keepFocus() }
         .onChange(of: browser.listView) { keepFocus() }
         .onChange(of: browser.pageTableID) { keepFocus() }
     }
 
     private func keepFocus() {
-        guard focus.wrappedValue == .list else { return }
-        focus.wrappedValue = nil
-        Task { focus.wrappedValue = .list }
+        guard focus.wrappedValue else { return }
+        focus.wrappedValue = false
+        Task { focus.wrappedValue = true }
     }
 
     /// The sidebar's list, or a list page opened over it. Each shows the list when it is the one shown
@@ -1152,11 +1132,12 @@ private struct DocumentPane: View {
             "Couldn’t Read the Documents", systemImage: "exclamationmark.triangle", description: Text(error))
     }
 
-    /// A document's page: its title, and under it its classification and subject, and the
+    /// A document's page: its title, and under it its classification and subject (or, while it is
+    /// searched, what a search lists, SidebarItem.unit), and the
     /// Study button, in a header at the top of the list, the title after the leeches' mark
     /// if one of its cards is a leech (LeechMark); then its paragraph cards in its order,
-    /// none selected to begin with. Clicking the title deselects the
-    /// paragraph card, so the right pane shows the document. Behind the title is the document's
+    /// none selected to begin with. The right pane shows the document, at the paragraph card chosen.
+    /// Clicking the title deselects the paragraph cards. Behind the title is the document's
     /// largest image, if it has one. No Progress, Comprehension or Health is under the title:
     /// the percentages are in the columns of its list, and in Show Statistics.
     /// It shows at once what it has, as the Human Interface Guidelines ask
@@ -1168,17 +1149,17 @@ private struct DocumentPane: View {
         VStack(spacing: 0) {
             if let document = browser.pageDocument {
                 let contents = browser.pageContents
+                let page = browser.shownDocumentPage ?? .document(document.id)
                 ListHeader(
                     height: ListHeader.documentHeight, title: browser.pageTitle,
-                    subtitle: [document.subject, document.classification].compactMap(\.self),
-                    leeches: browser.pageLeeches, loading: contents == nil, imageDocument: document, action: { browser.pageParagraphSelection = [] },
-                    study: StudyButton(
-                        browser: browser, list: browser.studyTarget(of: browser.shownDocumentPage ?? .document(document.id)),
-                        study: study))
-                .movesFocus(focus, to: .list)
+                    subtitle: page.document == nil
+                        ? [page.unit.name] : [document.subject, document.classification].compactMap(\.self),
+                    leeches: browser.pageLeeches, loading: contents == nil, imageDocument: document, action: { browser.pageSelection = [] },
+                    study: StudyButton(browser: browser, list: browser.studyTarget(of: page), study: study))
+                .movesFocus(focus)
                 if contents != nil {
-                    paragraphTable(
-                        browser.pageRows, selection: $browser.pageParagraphSelection, sortOrder: $browser.pageSort,
+                    cardTable(
+                        browser.pageRows, as: .paragraphs, selection: $browser.pageSelection, sortOrder: $browser.pageSort,
                         columns: $pageColumns)
                     .id(browser.pageTableID)
                     .overlay {
@@ -1191,25 +1172,27 @@ private struct DocumentPane: View {
             }
         }
     }
-    /// The list's title across the column, fixed, and under it its paragraph
+
+    /// The list's title across the column, fixed, with what the page lists under it (SidebarItem.unit),
+    /// whatever view it is shown in; and under it its cards, its paragraph
     /// cards, its documents, or their authors, subjects, classifications, websites
-    /// or types, as the View menu chooses (as Paragraphs … as Types).
+    /// or types, as the View menu chooses (as Cards … as Types).
     /// Choosing a title shows the document on the right, and its image behind
     /// the list's title; switching between views changes neither, as Xcode's
     /// navigators leave its editor.
     private var lists: some View {
         VStack(spacing: 0) {
-            let nameField = titleNameField
+            let nameField = titleNameField, page = browser.listedPage ?? .today, view = browser.listView
             ListHeader(
-                title: browser.listTitle, nameField: nameField, imageDocument: browser.listDocument,
-                study: StudyButton(browser: browser, list: browser.studyTarget(of: browser.listedPage ?? .today), study: study))
-            .movesFocus(focus, to: .list, unless: nameField != nil)
-            if browser.listView == .paragraphs {
-                paragraphTable(
-                    browser.paragraphRows, selection: $browser.listParagraphSelection,
-                    sortOrder: $browser.paragraphSort, columns: $paragraphColumns)
-                .id(browser.paragraphTableID)
-            } else if let field = browser.listView.field {
+                title: browser.listTitle, nameField: nameField, subtitle: [page.unit.name], imageDocument: browser.listDocument,
+                study: StudyButton(browser: browser, list: browser.studyTarget(of: page), study: study))
+            .movesFocus(focus, unless: nameField != nil)
+            if view == .cards || view == .paragraphs {
+                cardTable(
+                    browser.cardRows, as: view, selection: $browser.listCardSelection,
+                    sortOrder: $browser.cardSort, columns: view == .cards ? $cardColumns : $paragraphColumns)
+                .id([view, browser.cardTableID] as [AnyHashable])
+            } else if let field = view.field {
                 // A table of its own for each view, as as Documents and as Paragraphs have, so a switch
                 // between two of them makes a new one too, which the row chosen is revealed in.
                 infoTable(field).id(field)
@@ -1223,7 +1206,7 @@ private struct DocumentPane: View {
     private var titleNameField: DossierNameField? {
         guard let dossier = browser.listedDossier, browser.namingDossier == .init(id: dossier.id, inSidebar: false)
         else { return nil }
-        return DossierNameField(browser: browser, dossier: dossier) { focus.wrappedValue = .list }
+        return DossierNameField(browser: browser, dossier: dossier) { focus.wrappedValue = true }
     }
 
     /// Tiers: when each Tier's new cards come. Its title, as a list's, with
@@ -1242,8 +1225,10 @@ private struct DocumentPane: View {
     /// narrowed (macOS 27), and AppKit ends the app.
     private var tierList: some View {
         VStack(spacing: 0) {
-            ListHeader(height: 0, title: browser.listTitle, imageDocument: nil, study: nil)
-                .movesFocus(focus, to: .list)
+            ListHeader(
+                height: 0, title: browser.listTitle, subtitle: [BrowserModel.SidebarItem.tiers.unit.name],
+                imageDocument: nil, study: nil)
+                .movesFocus(focus)
             if let schedule = browser.tierSchedule {
                 TierChart(
                     schedule: schedule,
@@ -1297,7 +1282,7 @@ private struct DocumentPane: View {
         } rows: {
             titleRows(browser.titleRows)
         }
-        .focused(focus, equals: .list)
+        .focused(focus)
         .opensDocuments(browser)
     }
 
@@ -1312,11 +1297,11 @@ private struct DocumentPane: View {
             TableColumn("Name", value: \.name, comparator: .localizedStandard) { row in
                 Text(row.name)
                     .lineLimit(1)
-                    .movesFocus(focus, to: .list)
+                    .movesFocus(focus)
             }
             .customizationID("name")
         }
-        .focused(focus, equals: .list)
+        .focused(focus)
         // Add to Favorites, for the one Control-clicked or those selected, in the list's order.
         .contextMenu(forSelectionType: String.self) { names in
             let ordered = browser.infoRows.map(\.name).filter(names.contains)
@@ -1402,18 +1387,20 @@ private struct DocumentPane: View {
                 }
             }
         }
-        .focused(focus, equals: .list)
+        .focused(focus)
         .opensDocuments(browser)
     }
 
-    /// Paragraph cards, a row each, with their columns: the bookmark (a filled
+    /// Cards (`view`, as Cards) or paragraph cards (as Paragraphs, and on a document's page), a row each,
+    /// with their columns: the bookmark (a filled
     /// bookmark on the paragraph card itself, a half-filled one on a card made
     /// from its paragraph only, as Monokakido's Dictionaries tells an entry
     /// bookmarked from one with a bookmarked example; none for neither), the paragraph number (the paragraph
     /// card's number in its document, as the document's page numbers them), Text
     /// (its first line, after the leeches' mark if one of its cards is a leech, LeechMark),
-    /// Due Date, Last Studied and Date Created; sorted and arranged as the documents are (titleTable).
-    /// The bookmark, the paragraph number and Text show to begin with. The bookmark's column is
+    /// Kind (of cards alone), Due Date, Last Studied and Date Created; sorted and arranged as the
+    /// documents are (titleTable). The bookmark, the paragraph number and Text show to begin with, and
+    /// of cards, Kind and Due Date. The bookmark's column is
     /// first and has the symbol for its heading, as Mail's flag column has
     /// the flag, and the paragraph number's has the pilcrow (¶); sorted, the paragraph cards bookmarked themselves come first.
     /// The bookmark's column is as wide as the symbol, and the paragraph
@@ -1423,17 +1410,17 @@ private struct DocumentPane: View {
     /// other column is at least as wide as its heading (11-point text, with room
     /// for the sort indicator), as a table made narrow and widened again
     /// leaves its columns at their least.
-    private func paragraphTable(
-        _ rows: [BrowserModel.ParagraphRow], selection: Binding<Set<String>>,
-        sortOrder: Binding<[KeyPathComparator<BrowserModel.ParagraphRow>]>, columns: Binding<TableColumnCustomization<BrowserModel.ParagraphRow>>
+    private func cardTable(
+        _ rows: BrowserModel.CardRows, as view: BrowserModel.ListView, selection: Binding<Set<String>>,
+        sortOrder: Binding<[KeyPathComparator<BrowserModel.CardRow>]>, columns: Binding<TableColumnCustomization<BrowserModel.CardRow>>
     ) -> some View {
         Table(
-            rows, selection: selection, sortOrder: sortOrder,
+            rows.rows, selection: selection, sortOrder: sortOrder,
             columnCustomization: columns
         ) {
             TableColumn(Text(Image(systemName: "bookmark")).accessibilityLabel("Bookmark"), value: \.bookmark) { row in
                 BookmarkMark(state: row.bookmark)
-                    .movesFocus(focus, to: .list, alignment: .center)
+                    .movesFocus(focus, alignment: .center)
             }
             // As wide as the symbol, 14 points at the rows' size (measured on macOS 27), and not resized: a
             // fixed width (width(_:)), which a width saved before is kept within too.
@@ -1450,19 +1437,26 @@ private struct DocumentPane: View {
             .customizationID("paragraphNumber")
             TableColumn("Text", value: \.text, comparator: .localizedStandard) { row in
                 HStack(spacing: LeechMark.spacing) {
-                    LeechMark(leeches: row.leeches)
+                    if view == .cards { LeechMark(ofCard: row.leeches > 0) } else { LeechMark(leeches: row.leeches) }
                     cell(row.text, dimmed: row.card.isBuried)
                 }
             }
             .width(min: 120, ideal: 300)
             .customizationID("text")
             .disabledCustomizationBehavior(.visibility)
+            if view == .cards {
+                TableColumn("Kind", value: \.kind, comparator: .localizedStandard) { row in
+                    cell(row.kind, dimmed: row.card.isBuried)
+                }
+                .width(min: 50, ideal: 76, max: 140)
+                .customizationID("kind")
+            }
             TableColumn("Due Date", value: \.due) { row in
                 cell(row.card.due?.formatted(date: .abbreviated, time: .omitted) ?? "", dimmed: row.card.isBuried)
             }
-            .width(min: 74, ideal: 110, max: 140)
+            .width(min: 86, ideal: 110, max: 140)
             .customizationID("due")
-            .defaultVisibility(.hidden)
+            .defaultVisibility(view == .cards ? .visible : .hidden)
             // When its cards were last studied, as Music's Last Played; Recently Studied's are sorted by it,
             // the most recent first, to begin with.
             TableColumn("Last Studied", value: \.lastStudiedValue) { row in
@@ -1471,8 +1465,8 @@ private struct DocumentPane: View {
             .width(min: 94, ideal: 160, max: 200)
             .customizationID("lastStudied")
             .defaultVisibility(.hidden)
-            // When the paragraph card was made: import makes a document's in their order, so every list's
-            // Paragraphs but Recently Studied's are sorted by it to begin with.
+            // When the card was made: import makes a document's paragraph cards in their order, so every
+            // list's but Recently Studied's are sorted by it to begin with.
             TableColumn("Date Created", value: \.created) { row in
                 cell(row.created.formatted(date: .abbreviated, time: .shortened), dimmed: row.card.isBuried)
             }
@@ -1480,33 +1474,35 @@ private struct DocumentPane: View {
             .customizationID("created")
             .defaultVisibility(.hidden)
         }
-        .focused(focus, equals: .list)
-        // Study ▸ Study Paragraph, as Study, for the paragraph card and its cards; then its document's items,
-        // as the menu bar has them while the paragraph card is selected. Control-clicking one of several selected
-        // has the items for their documents, as for titles (opensDocuments), and no Study: one paragraph is
-        // studied at a time (BrowserModel.studySource(paragraph:)). Double-clicking a paragraph card, or Return on
+        .focused(focus)
+        // Study ▸ Study Card or Study Paragraph, as Study, for the row's cards; Study ▸ Bookmark Card; then its
+        // document's items, as the menu bar has them while the row is selected. Control-clicking one of several
+        // selected has Bookmark Cards and the items for their documents, as for titles (opensDocuments), and no
+        // Study: one row is studied at a time (BrowserModel.studySource(_:)). Double-clicking a card, or Return on
         // it, studies it, as double-clicking a song in Music plays it: the table's primary action
         // (contextMenu(forSelectionType:menu:primaryAction:)).
         .contextMenu(forSelectionType: String.self) { ids in
-            let chosen = rows.filter { ids.contains($0.id) }
+            let chosen = rows.chosen(ids)
             if !chosen.isEmpty {
                 // Left out with nothing to study (its cards all buried or suspended), where the menu bar dims it.
                 if chosen.count == 1, chosen[0].isStudiable {
-                    Button("Study") { studyParagraph(chosen[0]) }
-                    Divider()
+                    Button("Study") { studyRow(chosen[0]) }
                 }
+                let bookmark = BookmarkCommand(browser: browser, cards: chosen.map(\.card))
+                Button(bookmark.title) { bookmark.toggle() }
+                Divider()
                 DocumentMenuItems(browser: browser, documentIDs: BrowserModel.documentIDs(of: chosen))
             }
         } primaryAction: { ids in
-            let chosen = rows.filter { ids.contains($0.id) }
-            if chosen.count == 1 { studyParagraph(chosen[0]) }
+            let chosen = rows.chosen(ids)
+            if chosen.count == 1 { studyRow(chosen[0]) }
         }
     }
 
-    /// Studies the paragraph card and its cards in the study window, which
+    /// Studies the card, or the paragraph card and its cards, in the study window, which
     /// opens, or leaves the card it shows for them (CollectionModel.study).
-    private func studyParagraph(_ row: BrowserModel.ParagraphRow) {
-        Task { if let source = await browser.studySource(paragraph: row) { study(source) } }
+    private func studyRow(_ row: BrowserModel.CardRow) {
+        Task { if let source = await browser.studySource(row) { study(source) } }
     }
 
     /// A cell of a column the list's documents and the Tiers share.
@@ -1521,16 +1517,15 @@ private struct DocumentPane: View {
     }
 
     /// A cell's text, on one line; numbers at the trailing edge, as Finder's
-    /// Size and Music's track numbers are, in digits of one width. A buried paragraph card's
+    /// Size and Music's track numbers are, in digits of one width. A buried card's
     /// row is dimmed, as Music dims a song it can't play now and Finder a file it is still
-    /// copying: there, but not to be used yet. No mark, as nothing is to be done about it;
-    /// the card's status in the right pane says Buried.
+    /// copying: there, but not to be used yet. No mark, as nothing is to be done about it.
     private func cell(_ text: String, numeric: Bool = false, dimmed: Bool = false) -> some View {
         Text(text)
             .foregroundStyle(dimmed ? .secondary : .primary)
             .lineLimit(1)
             .monospacedDigit()
-            .movesFocus(focus, to: .list, alignment: numeric ? .trailing : .leading)
+            .movesFocus(focus, alignment: numeric ? .trailing : .leading)
     }
 }
 
@@ -1599,12 +1594,11 @@ private struct LeechMark: View {
     }
 }
 
-/// The list's name, or a document's title and under it its subject and
-/// classification, with the Study button under them, over the largest image
+/// The list's name and under it what the page lists (SidebarItem.unit), or a document's title and under
+/// it its subject and classification, with the Study button under them, over the largest image
 /// (DocumentImage) of the document the right pane shows (on a document's page,
 /// the document's), as Music sets an artist's name over their picture. Clicking
-/// a document's title shows the document in the right pane: no paragraph card is
-/// selected then. The header is the same height with an image or without, so it
+/// a document's title deselects its paragraph cards. The header is the same height with an image or without, so it
 /// doesn't change size as its image changes with the document on the right; a
 /// name of more than two lines ends in an ellipsis (the standard truncation,
 /// Text fields and truncationMode(_:)). No Progress, Comprehension or Health is
@@ -1629,7 +1623,7 @@ private struct ListHeader: View {
     let title: String
     /// A dossier's name in a field, in place of its title, while it is typed (DossierNaming).
     var nameField: DossierNameField? = nil
-    /// A document's classification and subject.
+    /// What the page lists, or a document's classification and subject.
     var subtitle: [String] = []
     /// A document's leeches, for the mark before its title (LeechMark).
     var leeches = 0
@@ -1678,7 +1672,7 @@ private struct ListHeader: View {
                             // The whole title, which two lines may cut short (an expansion tooltip: Entering data).
                             .help(title)
                             .accessibilityAddTraits(.isButton)
-                            .accessibilityHint("Shows the document")
+                            .accessibilityHint("Deselects the paragraph cards")
                             .accessibilityAction(.default, action)
                     }
                 } else {
@@ -1841,14 +1835,13 @@ private struct StudyButton: View {
     }
 }
 
-/// The selected card as it is studied (its paragraph alone, without the rest
-/// of the document), with Flip to turn it between its front and back, and
-/// below it the paragraph card's cards. With no card selected, the list's
-/// documents instead, a page each, as they are now, with the edits made while
-/// studying; on a document's page, that document.
-private struct CardPane: View {
+/// The preview: the list's documents, a page each, as they are now, with the edits made while studying;
+/// on a document's page, that document. A paragraph card chosen, as Paragraphs or on a document's page,
+/// shows its document at its paragraph. In a list as Cards, the card chosen is shown as it is studied
+/// (its paragraph in the document, the rest dimmed), with Flip to turn it between its front and back.
+/// Nothing in it says which card it is: its row does.
+private struct PreviewPane: View {
     @Bindable var browser: BrowserModel
-    var focus: FocusState<BrowserView.Pane?>.Binding
 
     @State private var page = CardPage()
     /// Whether the preview shows the card's back. Each card is shown front first.
@@ -1856,69 +1849,51 @@ private struct CardPane: View {
 
     var body: some View {
         Group {
-            // With no paragraph card selected there are no cards to list, so the document has the whole pane.
-            if browser.paragraph == nil {
-                preview
-            } else {
-                VSplitView {
-                    preview
-                        .frame(maxWidth: .infinity, minHeight: 160, idealHeight: 400, maxHeight: .infinity)
-                        // The preview takes the room first (View.layoutPriority); the card list gets the rest.
-                        .layoutPriority(1)
-                    cardList
+            if browser.selectsSeveralCards {
+                // As for several titles, and Mail's "2 Mailboxes Selected".
+                let count = browser.selectedCardRows.count
+                if browser.listsCards {
+                    ContentUnavailableView("\(count) Cards Selected", systemImage: "rectangle.stack")
+                } else {
+                    ContentUnavailableView("\(count) Paragraph Cards Selected", systemImage: "paragraphsign")
                 }
+            } else if let card = browser.shownCard {
+                preview(of: card)
+            } else if let document = browser.pageDocument {
+                // At once: the file doesn't wait for the cards.
+                let file = Self.file(of: document)
+                DocumentPageView(file: file, modified: DocumentPageView.modified(file), paragraph: browser.shownParagraph)
+            } else if browser.selectsSeveral {
+                // As Mail's viewer shows "2 Mailboxes Selected" for several mailboxes.
+                ContentUnavailableView("\(browser.selectedDocuments.count) Documents Selected", systemImage: "text.document")
+            } else if !browser.previewPages.isEmpty {
+                documents
+            } else if browser.list != nil || browser.tiers != nil {
+                ContentUnavailableView("No Documents", systemImage: "text.document")
+            } else {
+                // While the first list is read.
+                Color.clear
             }
         }
-        .onChange(of: browser.card?.id) { answerSide = false }
+        .onChange(of: browser.shownCard?.id) { answerSide = false }
     }
 
-    @ViewBuilder
-    private var preview: some View {
-        if let card = browser.card {
-            VStack(spacing: 0) {
-                HStack {
-                    Text(card.card.kind.rawValue).fontWeight(.semibold)
-                    Spacer()
-                    Text(card.status)
-                }
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 20)
-                .padding(.vertical, 10)
-                // Drawn as the study window draws it: its paragraph in the whole document, the
-                // rest dimmed, scrolled to the middle of the view.
-                CardWebView(
-                    page: page,
-                    // Each side of a card, and each reading of the document, is new content to the web view.
-                    display: IRPage.display(
-                        id: Self.displayID(card.id, answerSide, browser.documentRevision), card: card.card,
-                        document: browser.documentHTML, answerSide: answerSide, pick: 0, preview: true))
-                // As in the study window, but with no ratings: it only turns the card over.
-                .overlay(alignment: .bottom) {
-                    Button("Flip") { answerSide.toggle() }
-                        .buttonStyle(.glass)
-                        .controlSize(.large)
-                        .padding(.bottom, 16)
-                }
-            }
-        } else if browser.selectsSeveralParagraphs {
-            // As for several titles, and Mail's "2 Mailboxes Selected".
-            ContentUnavailableView(
-                "\(browser.selectedParagraphRows.count) Paragraph Cards Selected", systemImage: "paragraphsign")
-        } else if let document = browser.pageDocument {
-            // At once: the file doesn't wait for the cards.
-            let file = Self.file(of: document)
-            DocumentPageView(file: file, modified: DocumentPageView.modified(file))
-        } else if browser.selectsSeveral {
-            // As Mail's viewer shows "2 Mailboxes Selected" for several mailboxes.
-            ContentUnavailableView("\(browser.selectedDocuments.count) Documents Selected", systemImage: "text.document")
-        } else if !browser.previewPages.isEmpty {
-            documents
-        } else if browser.list != nil || browser.tiers != nil {
-            ContentUnavailableView("No Documents", systemImage: "text.document")
-        } else {
-            // While the first list is read.
-            Color.clear
+    private func preview(of card: IRBrowserCard) -> some View {
+        // Drawn as the study window draws it: its paragraph in the whole document, the
+        // rest dimmed, scrolled to the middle of the view. The card before stays until its document is read.
+        CardWebView(
+            page: page,
+            // Each side of a card, and each reading of the document, is new content to the web view.
+            display: browser.contents?.docID == card.card.docID
+                ? IRPage.display(
+                    id: Self.displayID(card.id, answerSide, browser.documentRevision), card: card.card,
+                    document: browser.documentHTML, answerSide: answerSide, pick: 0, preview: true) : nil)
+        // As in the study window, but with no ratings: it only turns the card over.
+        .overlay(alignment: .bottom) {
+            Button("Flip") { answerSide.toggle() }
+                .buttonStyle(.glass)
+                .controlSize(.large)
+                .padding(.bottom, 16)
         }
     }
 
@@ -1930,57 +1905,7 @@ private struct CardPane: View {
                 let file = Self.file(of: page.document)
                 return .init(id: page.id, title: page.document.title, url: file, modified: DocumentPageView.modified(file))
             },
-            page: $browser.listPageID)
-    }
-
-    private var cardList: some View {
-        // In place even when the card is deselected, for the same reasons as the paragraph cards.
-        List(selection: $browser.cardID) {
-            if !browser.cards.isEmpty {
-                Section {
-                    ForEach(browser.cards) { card in
-                        VStack(alignment: .leading, spacing: 2) {
-                            // A bookmarked card has the paragraph cards' filled bookmark at the trailing
-                            // end of its first line, where Mail's message list has a message's flag; a
-                            // leech, the leeches' mark before it, as its paragraph card and its document have.
-                            HStack(alignment: .firstTextBaseline, spacing: LeechMark.spacing) {
-                                LeechMark(ofCard: card.isLeech)
-                                // Dimmed while it is buried, as its paragraph card's row is.
-                                Text(card.title)
-                                    .foregroundStyle(card.isBuried ? .secondary : .primary)
-                                    .lineLimit(1)
-                                if browser.bookmarks.contains(card) {
-                                    Spacer()
-                                    BookmarkMark(state: .itself)
-                                }
-                            }
-                            Text("\(card.card.kind.rawValue) · \(card.status)")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        .padding(.vertical, 2)
-                        .movesFocus(focus, to: .cards)
-                    }
-                } header: {
-                    Text("Cards \(Text("\(browser.cards.count)").foregroundStyle(.secondary).fontWeight(.regular))")
-                }
-            }
-        }
-        .focused(focus, equals: .cards)
-        // Study ▸ Bookmark Card for the card, then its document's items, as for
-        // the paragraph card the cards are listed for.
-        .contextMenu(forSelectionType: Int64.self) { ids in
-            if let id = ids.first, let card = browser.cards.first(where: { $0.id == id }) {
-                Button(browser.bookmarks.contains(card) ? "Remove Bookmark" : "Bookmark Card") {
-                    Task { await browser.toggleBookmark([card]) }
-                }
-                Divider()
-                DocumentMenuItems(browser: browser, documentIDs: [card.card.docID])
-            }
-        }
-        // At least as high as its header, which is drawn 28 points high (measured on macOS 27),
-        // so the divider never reaches the window's edge (Human Interface Guidelines, Split views).
-        .frame(maxWidth: .infinity, minHeight: 28, maxHeight: .infinity)
+            page: $browser.listPageID, paragraph: browser.shownParagraph)
     }
 
     /// A document as it is now: the preview shows no other copy.
@@ -2021,6 +1946,8 @@ private struct DocumentPagerView: View {
     let files: [File]
     /// The document shown: followed when it changes, and set as pages are swiped.
     @Binding var page: String?
+    /// The paragraph to show it at (its data-ir), as it is chosen.
+    let paragraph: String?
 
     @State private var pager: Pager?
     @Environment(\.openURL) private var openURL
@@ -2035,16 +1962,18 @@ private struct DocumentPagerView: View {
         }
         .onChange(of: files) { update() }
         .onChange(of: page) { update() }
+        .onChange(of: paragraph) { update() }
     }
 
     private func update() {
         guard let pager else { return }
         pager.links.openURL = openURL
         pager.onPage = { page = $0 }
+        let moved = pager.page != page || pager.paragraph != paragraph
+        (pager.page, pager.paragraph) = (page, paragraph)
         if pager.files != files {
-            pager.load(files, showing: page)
-        } else if pager.page != page {
-            pager.page = page
+            pager.load(files)
+        } else if moved {
             pager.show(scrolling: true)
         }
     }
@@ -2084,6 +2013,7 @@ private struct DocumentPagerView: View {
         var files: [File] = []
         /// The document shown, or to show once the page has loaded.
         var page: String?
+        var paragraph: String?
         var onPage: (String) -> Void = { _ in }
         private let messages = Messages()
 
@@ -2113,14 +2043,24 @@ private struct DocumentPagerView: View {
             // and until it rests there, where it rests isn't reported. A swipe on the way takes
             // over. A swipe over a document sends its wheel events to the document's frame, not
             // the strip, so each frame tells the strip of them (postMessage, above).
+            // A frame is shown at the paragraph asked for last (irAtParagraph), at once if its document has
+            // loaded, else as it does, before the frame is drawn.
             controller.addUserScript(WKUserScript(
-                source: """
+                source: DocumentBook.paragraphScript + """
+                    const irAtParagraph = frame => {
+                        if (frame.dataset.paragraph && frame.classList.contains("ir-loaded")) {
+                            irShowParagraph(frame.contentWindow, frame.dataset.paragraph);
+                        }
+                    };
                     let irFollowing = null;
                     const irSwipe = () => { irFollowing = null; };
                     document.addEventListener("wheel", irSwipe, { passive: true });
                     addEventListener("message", event => { if (event.data === "ir-swipe") { irSwipe(); } });
                     document.addEventListener("load", event => {
-                        if (event.target.parentElement?.id === "ir-pager") { event.target.classList.add("ir-loaded"); }
+                        if (event.target.parentElement?.id === "ir-pager") {
+                            event.target.classList.add("ir-loaded");
+                            irAtParagraph(event.target);
+                        }
                     }, true);
                     """,
                 injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient))
@@ -2155,9 +2095,8 @@ private struct DocumentPagerView: View {
         }
 
         /// Loads the strip, and shows the document at once once it has loaded.
-        func load(_ files: [File], showing page: String?) {
+        func load(_ files: [File]) {
             self.files = files
-            self.page = page
             // A strip that didn't load has no document to show.
             Task {
                 do {
@@ -2168,7 +2107,7 @@ private struct DocumentPagerView: View {
         }
 
         /// Shows the document: scrolling there, so the pages are seen going by,
-        /// when a title is chosen in the Today page's documents; at once when the pages load.
+        /// when a row of another document is chosen in the list; at once when the pages load.
         func show(scrolling: Bool = false) {
             guard let page else { return }
             Task {
@@ -2179,9 +2118,11 @@ private struct DocumentPagerView: View {
                     if (frame) {
                         irFollowing = Math.abs(pager.scrollLeft - frame.offsetLeft) < 1 ? null : id;
                         pager.scrollTo({ left: frame.offsetLeft, behavior: scrolling ? "smooth" : "instant" });
+                        frame.dataset.paragraph = paragraph;
+                        irAtParagraph(frame);
                     }
                     """,
-                    arguments: ["id": page, "scrolling": scrolling], contentWorld: .defaultClient)
+                    arguments: ["id": page, "paragraph": paragraph ?? "", "scrolling": scrolling], contentWorld: .defaultClient)
             }
         }
 

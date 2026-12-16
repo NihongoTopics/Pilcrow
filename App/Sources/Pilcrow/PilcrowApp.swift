@@ -329,17 +329,17 @@ private struct MenuCommands: Commands {
                     .disabled(browser?.studyList == nil || browser?.canStudy(choice) != true)
                 }
             }
-            // The selected paragraph card and the cards made from its paragraph, as its context menu's Study
+            // The selected row's cards, as its context menu's Study
             // and double-clicking it (the menu bar lists the context menus' commands, Human Interface
-            // Guidelines, Context menus).
-            // Named for the paragraph, as the browser's Paragraphs are, since the cards made from it are studied
-            // too, not the paragraph card alone. Dimmed while several are selected: one paragraph is studied at a time.
-            let rows = browser?.selectedParagraphRows ?? []
+            // Guidelines, Context menus): as Cards, the card; else named for the paragraph, as the browser's
+            // Paragraphs are, since the cards made from it are studied too, not the paragraph card alone.
+            // Dimmed while several are selected: one is studied at a time.
+            let rows = browser?.selectedCardRows ?? []
             let row = rows.count == 1 ? rows.first : nil
-            Button("Study Paragraph") {
+            Button(browser?.listsCards == true ? "Study Card" : "Study Paragraph") {
                 guard let browser, let row else { return }
                 Task {
-                    guard let source = await browser.studySource(paragraph: row) else { return }
+                    guard let source = await browser.studySource(row) else { return }
                     model.study(source)
                     openWindow(id: ContentView.windowID)
                 }
@@ -363,7 +363,7 @@ private struct MenuCommands: Commands {
             // Available when none of its items apply, as Open Document is.
             Menu("Create") { createItems(review) }
             Divider()
-            // In the study window, for the card shown; in the browser, for the card the right pane shows.
+            // In the study window, for the card shown; in the browser, for the cards selected.
             let bookmark = BookmarkCommand(review: review, browser: browser)
             Button(bookmark.title) { bookmark.toggle() }
                 .keyboardShortcut("d")
@@ -377,17 +377,22 @@ private struct MenuCommands: Commands {
 /// takes it away, a label that changes with the card as Books' Bookmark Page
 /// and Remove Bookmark do (Menus, Toggled items: a changeable label), with
 /// Books' and Preview's ⌘D. The card is the study window's while it is the
-/// front window, else the one the browser's right pane shows.
+/// front window, else those selected in the browser, or those a context menu is for.
 @MainActor
 struct BookmarkCommand {
     let review: ReviewModel?
     let browser: BrowserModel?
+    private let browserCards: [IRBrowserCard]
 
-    /// In the browser, the card its right pane shows, or the paragraph cards selected while several are.
-    private var browserCards: [IRBrowserCard] {
-        guard review == nil, let browser else { return [] }
-        return browser.selectsSeveralParagraphs ? browser.selectedParagraphRows.map(\.card) : browser.card.map { [$0] } ?? []
+    init(review: ReviewModel?, browser: BrowserModel?) {
+        (self.review, self.browser) = (review, browser)
+        browserCards = review == nil ? browser?.selectedCardRows.map(\.card) ?? [] : []
     }
+
+    init(browser: BrowserModel, cards: [IRBrowserCard]) {
+        (review, self.browser, browserCards) = (nil, browser, cards)
+    }
+
     var applies: Bool { review.map { $0.irCard != nil } ?? !browserCards.isEmpty }
     /// Whether the card has a bookmark; for several, whether all have one.
     var bookmarked: Bool {
@@ -573,7 +578,7 @@ func tierPicker(
 
 /// View ▸ as Paragraphs … as Websites, at the top, as Music's View menu has
 /// as Playlist … as Genres for a playlist, checked as the list shown is
-/// shown; with ⌘1 to ⌘7, as Finder's as Icons … as Gallery have ⌘1 to ⌘4.
+/// shown; with ⌘1 to ⌘8, as Finder's as Icons … as Gallery have ⌘1 to ⌘4.
 /// Dimmed for Tiers and a document's page, which have none of them.
 @MainActor @ViewBuilder
 func listViewToggles(_ browser: BrowserModel?) -> some View {

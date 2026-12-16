@@ -6,8 +6,8 @@ import SwiftUI
 #endif
 
 /// What the browser shows: the sidebar's lists (Today, Recently Studied, Bookmarks, Reminders, Collection,
-/// Tiers, the favorites and the dossiers), the paragraph cards or the documents of the one chosen, or a
-/// document's page, chosen in Favorites or opened from a list, and the selected paragraph card's cards.
+/// Tiers, the favorites and the dossiers), the cards or the documents of the one chosen, or a
+/// document's page, chosen in Favorites or opened from a list, and what of them the preview shows.
 @MainActor
 @Observable
 final class BrowserModel {
@@ -49,40 +49,38 @@ final class BrowserModel {
     }
     /// When the Tiers' new cards come, study day by study day (IRTiers.schedule).
     private(set) var tierSchedule: IRTierSchedule?
-    /// The rows of the list's documents, Paragraphs, Tiers (each Tier's) and the document's page, in
-    /// the order their columns sort them (sortRows), else in the list's own; and the list's authors and
-    /// the like, sorted as theirs is, else in alphabetical order.
+    /// The rows of the list's documents, its cards and its paragraph cards, Tiers (each Tier's) and the
+    /// document's page, in the order their columns sort them (sortRows), else in the list's own; and the
+    /// list's authors and the like, sorted as theirs is, else in alphabetical order.
     private(set) var titleRows: [TitleRow] = []
     private(set) var infoRows: [InfoRow] = []
-    private(set) var paragraphRows: [ParagraphRow] = []
+    private var listRows: [ListView: CardRows] = [:]
     private(set) var tierRows: [[TitleRow]] = []
-    private(set) var pageRows: [ParagraphRow] = []
-    /// Another list's Paragraphs, or a new sort of Paragraphs or a document's page, makes a new table
+    private(set) var pageRows = CardRows()
+    /// The rows of the list shown as Cards or as Paragraphs; none in another view.
+    var cardRows: CardRows { listRows[listView] ?? CardRows() }
+    /// Another list's cards, or a new sort of them or of a document's page, makes a new table
     /// (BrowserView), its rows read afresh: told of all the rows moved or put in, a table builds a view for
     /// each row, one list's thousands in all, and the app hangs (from Today to Collection, sorted alike).
-    private(set) var paragraphTableID = 0
+    private(set) var cardTableID = 0
     private(set) var pageTableID = 0
-    /// The sort paragraphRows has, and its sorting while a new one is being made, off the main actor.
-    private var paragraphRowsSort: [KeyPathComparator<ParagraphRow>] = []
-    private var paragraphSorting: Task<Void, Never>?
+    /// The cards' rows being made again, off the main actor (makeCardRows).
+    private var cardSorting: Task<Void, Never>?
     /// Today as last read: while a list of cards is studied, it isn't read again (load).
     private var today: IRList?
     /// The day of the month of Today as last read, for its row in the sidebar; none before it is read.
     var todayDayOfMonth: Int? {
         today?.day.map { Calendar.current.component(.day, from: $0) }
     }
-    /// The selected paragraph card's document, or the document whose page is open.
+    /// The selected card's document, or the document whose page is open.
     private(set) var contents: IRDocumentContents?
-    /// The document as it is now, for drawing a paragraph card inside it as
+    /// The document as it is now, for drawing a card inside it as
     /// the study window does; and a number that changes whenever it is read
     /// again, so the preview draws it anew.
     private(set) var documentHTML: String?
     private(set) var documentRevision = 0
     private(set) var error: String?
-    /// The selection in each pane. A list starts with no paragraph card
-    /// selected; a paragraph card is selected as if chosen in its document
-    /// (paragraphID, in its contents), which selects its own card to preview.
-    /// Choosing another row closes the pages over the list, as SwiftUI's split view does too, and
+    /// The sidebar row chosen. Choosing another row closes the pages over the list, as SwiftUI's split view does too, and
     /// forgets the lists held under them.
     var selection: SidebarItem? = .today {
         didSet {
@@ -122,47 +120,42 @@ final class BrowserModel {
     /// What Settings ▸ Sidebar leaves out of the sidebar. A chosen row left out gives way
     /// to the first row shown, as one that is gone does (keepSelectionShown).
     var hiddenSidebarItems: Set<SidebarOption> { collection.hiddenSidebarItems }
-    var listParagraphID: String? {
-        didSet { if listParagraphID != nil { severalTitleIDs = [] } }
-    }
-    var paragraphID: String? {
-        didSet { if paragraphID != oldValue { cardID = paragraph?.card.id } }
-    }
-    var cardID: Int64?
 
     /// Whether the Linux version's window has the right pane, the preview, kept from one launch to
     /// the next. On the Mac it is a column of the window's split view, and always there.
     var showsPreview = UserDefaults.standard.object(forKey: "showsPreview") as? Bool ?? true {
         didSet { UserDefaults.standard.set(showsPreview, forKey: "showsPreview") }
     }
-    /// The document the right pane shows with no paragraph card selected.
-    var listDocumentID: String?
-    /// How each list is shown (View ▸ as Paragraphs … as Websites), as Music shows each playlist
+    /// The document the right pane shows: the one chosen, or the chosen card's.
+    private var listDocumentID: String?
+    /// How each list is shown (View ▸ as Cards … as Types), as Music shows each playlist
     /// in the view chosen for it, and Finder each folder: kept from one launch to the next, by
-    /// the sidebar row; as Documents for a list never set.
+    /// the page (SidebarItem.viewKey); as its unit for a list never set. Not "listViews", the views
+    /// chosen while every list was as Documents to begin with: it would keep Today as Documents.
     private var listViews: [String: ListView] =
-        (UserDefaults.standard.dictionary(forKey: "listViews") as? [String: String] ?? [:]).compactMapValues(ListView.init(rawValue:))
+        (UserDefaults.standard.dictionary(forKey: "pageViews") as? [String: String] ?? [:]).compactMapValues(ListView.init(rawValue:))
+    private func view(of page: SidebarItem?) -> ListView { page.map { listViews[$0.viewKey] ?? $0.unit } ?? .documents }
     /// How the list shown is shown. Changing it leaves the document the right pane shows, as Xcode's
     /// navigators leave its editor, and chooses it in the new view: its row as Documents, its first
-    /// author (or its subject, and so on) as Authors, nothing as Paragraphs. A document without the
+    /// author (or its subject, and so on) as Authors, nothing as Cards or as Paragraphs. A document without the
     /// field has no row to choose, and stays shown with none chosen. Several
     /// documents selected are rows of the view left, so they are one again: the one shown last. So are
-    /// the paragraph cards selected, which go: one leaves its document shown, several the one shown last. The
+    /// the cards selected, which go: one leaves its document shown, several the one shown last. The
     /// row chosen is brought into sight (rowToReveal), as Finder shows the selected file in its new view.
     var listView: ListView {
-        get { listed.flatMap { listViews[$0.storageKey] } ?? .documents }
+        get { view(of: listedPage) }
         set {
-            guard let listed, newValue != listView else { return }
+            guard let listedPage, newValue != listView else { return }
             let shown = shownDocument ?? listDocument
-            listViews[listed.storageKey] = newValue
-            UserDefaults.standard.set(listViews.mapValues(\.rawValue), forKey: "listViews")
+            listCardSelection = []
+            listViews[listedPage.viewKey] = newValue
+            UserDefaults.standard.set(listViews.mapValues(\.rawValue), forKey: "pageViews")
             infoName = newValue.field.flatMap { shown?.values(of: $0).first }
             severalTitleIDs = []
-            listParagraphSelection = []
             listDocumentID = shown?.id
             sortRows()
             switch newValue {
-            case .paragraphs: break
+            case .cards, .paragraphs: break
             case .documents: reveal(shown?.id)
             default: reveal(infoSelection)
             }
@@ -200,12 +193,6 @@ final class BrowserModel {
     /// one is (Command-click, Shift-click, Edit ▸ Select All); empty while one
     /// is, which is the one the right pane shows (titleSelection).
     private var severalTitleIDs: Set<String> = []
-    /// The paragraph cards selected in Paragraphs, and on the document's page
-    /// shown, while more than one is (Command-click, Shift-click, Shift-arrow,
-    /// Edit ▸ Select All), as titles are; empty while one is
-    /// (listParagraphID, paragraphID) or none (listParagraphSelection, pageParagraphSelection).
-    private var severalListParagraphIDs: Set<String> = []
-    private var severalPageParagraphIDs: Set<String> = []
     /// The dossier whose name is being typed, just made or being renamed.
     var namingDossier: DossierNaming?
     /// The document whose info Get Info shows, as it is being edited.
@@ -220,9 +207,7 @@ final class BrowserModel {
             guard path != oldValue else { return }
             // A page opened starts with the search field empty; going back gives a page what was typed there.
             queries = queries.filter { $0.key <= path.count }
-            paragraphID = nil
-            severalPageParagraphIDs = []
-            selectedFor = nil
+            pageSelection = []
             giveBackHeldList()
             sortPageRows()
         }
@@ -269,6 +254,8 @@ final class BrowserModel {
 
         /// The same list in the same place, searched or not.
         func isPlace(of other: ListPosition) -> Bool { item == other.item && depth == other.depth }
+        /// The list, or its search.
+        var page: SidebarItem? { item.map { query.isEmpty ? $0 : .search(query, $0) } }
     }
 
     /// The query of each search's page, by its depth in the path: 0 for a saved search chosen in
@@ -320,26 +307,26 @@ final class BrowserModel {
         let position: ListPosition
         let list: IRList?
         let titles: [IRDocument]
-        let titleRows: [TitleRow], infoRows: [InfoRow], paragraphRows: [ParagraphRow]
-        let paragraphRowsSort: [KeyPathComparator<ParagraphRow>]
-        let documentID, paragraphID, infoName: String?
-        let titleIDs: Set<String>, paragraphIDs: Set<String>
+        let titleRows: [TitleRow], infoRows: [InfoRow], cardRows: [ListView: CardRows]
+        let documentID, infoName: String?
+        let titleIDs: Set<String>, cardIDs: Set<String>
     }
 
     /// How each list's rows are sorted, by the column headers clicked (Lists
     /// and tables: click a column heading to sort), as Finder keeps a sort
-    /// for each folder and Music one for each playlist: the documents and
-    /// Paragraphs by the sidebar row, and each document's page its own; the
-    /// Tiers have none. None saved, a list's documents and Paragraphs have their
-    /// defaults (TitleRow.defaultSort, ParagraphRow.defaultSort); empty, the list's own order. Kept from one
+    /// for each folder and Music one for each playlist: the documents, the cards and
+    /// the paragraph cards by the sidebar row, and each document's page its own; the
+    /// Tiers have none. None saved, a list's documents and cards have their
+    /// defaults (TitleRow.defaultSort, CardRow.defaultSort); empty, the list's own order. Kept from one
     /// launch to the next, as Finder keeps a folder's (SavedSorts). The
     /// study window's order doesn't change with them. The rows
-    /// are sorted again when one changes (sortRows, paragraphSortChanged, pageSortChanged), as Table's own
+    /// are sorted again when one changes (sortRows, cardSortChanged, pageSortChanged), as Table's own
     /// documentation has it: in onChange(of:), not while the table reports
     /// the click.
     private var titleSorts = SavedSorts.load("titleSorts", TitleRow.sortColumns)
-    private var paragraphSorts = SavedSorts.load("paragraphSorts", ParagraphRow.sortColumns)
-    private var pageSorts = SavedSorts.load("pageSorts", ParagraphRow.sortColumns)
+    /// The paragraph cards' sorts, and the cards' (cardSortKey).
+    private var cardSorts = SavedSorts.load("paragraphSorts", CardRow.sortColumns)
+    private var pageSorts = SavedSorts.load("pageSorts", CardRow.sortColumns)
     private var infoSorts = SavedSorts.load("infoSorts", InfoRow.sortColumns)
 
     /// The sort of the list shown's documents.
@@ -360,25 +347,28 @@ final class BrowserModel {
             SavedSorts.save(infoSorts, "infoSorts", InfoRow.sortColumns)
         }
     }
-    /// The sort of the list shown's Paragraphs.
-    var paragraphSort: [KeyPathComparator<ParagraphRow>] {
-        get { listed.map(paragraphSort(of:)) ?? [] }
+    /// The sort of the list shown as Cards or as Paragraphs.
+    var cardSort: [KeyPathComparator<CardRow>] {
+        get { listed.map { cardSort(of: $0, as: listView) } ?? [] }
         set {
             guard let listed else { return }
-            paragraphSorts[listed.storageKey] = newValue
-            SavedSorts.save(paragraphSorts, "paragraphSorts", ParagraphRow.sortColumns)
+            cardSorts[Self.cardSortKey(listed, listView)] = newValue
+            SavedSorts.save(cardSorts, "paragraphSorts", CardRow.sortColumns)
         }
     }
-    private func paragraphSort(of item: SidebarItem) -> [KeyPathComparator<ParagraphRow>] {
-        paragraphSorts[item.storageKey] ?? ParagraphRow.defaultSort(of: item)
+    private func cardSort(of item: SidebarItem, as view: ListView) -> [KeyPathComparator<CardRow>] {
+        cardSorts[Self.cardSortKey(item, view)] ?? CardRow.defaultSort(of: item)
+    }
+    private static func cardSortKey(_ item: SidebarItem, _ view: ListView) -> String {
+        view == .cards ? "cards \(item.storageKey)" : item.storageKey
     }
     /// The sort of the document's page shown.
-    var pageSort: [KeyPathComparator<ParagraphRow>] {
+    var pageSort: [KeyPathComparator<CardRow>] {
         get { pageDocumentID.flatMap { pageSorts[$0] } ?? [] }
         set {
             guard let pageDocumentID else { return }
             pageSorts[pageDocumentID] = newValue
-            SavedSorts.save(pageSorts, "pageSorts", ParagraphRow.sortColumns)
+            SavedSorts.save(pageSorts, "pageSorts", CardRow.sortColumns)
         }
     }
 
@@ -429,10 +419,7 @@ final class BrowserModel {
     var citationsToExport: CitationsDocument?
     /// Whether IR2 is there, for File ▸ Show Statistics in a context menu, as in the menu bar.
     var hasDeck: Bool { collection.deck != nil }
-    /// The list's paragraph card the paragraph card was selected for.
-    private var selectedFor: String?
 
-    var listParagraph: IRListParagraph? { list?.paragraph(id: listParagraphID) }
     /// The document whose page is shown: over the list, or in place of one, chosen in Favorites.
     var pageDocumentID: String? {
         if case .document(let id) = pages.last { id } else { nil }
@@ -470,26 +457,33 @@ final class BrowserModel {
         guard let id = pageDocumentID, contents?.docID == id else { return nil }
         return contents
     }
-    /// The document whose cards the right pane shows: the page's, or the selected paragraph card's.
-    var contextDocID: String? { pageDocumentID ?? listParagraph?.card.card.docID }
-    /// What the right pane is read again for.
-    var contextKey: [AnyHashable] { [listed, listParagraphID, pageDocumentID] }
+    /// The document whose contents are read (loadContents): the page's, or the selected card's.
+    var contextDocID: String? { pageDocumentID ?? selectedCard?.card.docID }
     /// Whether the list shown is searched and has no paragraph card the search finds.
     var listFindsNothing: Bool { !listedPosition.query.isEmpty && list?.paragraphs.isEmpty == true }
     /// Whether the document's page shown is searched and has no paragraph card the search finds.
-    var pageFindsNothing: Bool { pageSearch != nil && pageFound?.search == pageSearch && pageRows.isEmpty }
+    var pageFindsNothing: Bool { pageSearch != nil && pageFound?.search == pageSearch && pageRows.rows.isEmpty }
     /// Whether the middle column's list is still being read. Not while another search of it is: the
     /// list searched before stays until the new one is shown.
     var loading: Bool { listPosition.item != nil && !listPosition.isPlace(of: listedPosition) }
-    var paragraph: IRBrowserParagraph? { contents?.paragraphs.first { $0.id == paragraphID } }
-    /// The selected paragraph card's own card and the cards made from it.
-    var cards: [IRBrowserCard] { paragraph.map { [$0.card] + $0.cards } ?? [] }
-    var card: IRBrowserCard? { cards.first { $0.id == cardID } }
+    /// The card selected in the list shown, or on the document's page; none while several are.
+    private var selectedCard: IRBrowserCard? {
+        let rows = selectedCardRows
+        return rows.count == 1 ? rows[0].card : nil
+    }
+    /// Whether the list shown is of cards: as Cards, where each row is one card.
+    var listsCards: Bool { pageDocumentID == nil && listView == .cards }
+    /// The card the right pane shows: the one selected in a list as Cards. Every other view, and a
+    /// document's page, shows documents there (Junichi, 2026-12-16).
+    var shownCard: IRBrowserCard? { listsCards ? selectedCard : nil }
+    /// The paragraph the right pane shows its document at: the selected paragraph card's, as Paragraphs
+    /// or on a document's page.
+    var shownParagraph: String? { listsCards ? nil : selectedCard?.card.anchor }
     /// The list's documents in their rows' order as Documents, or Tiers', Tier 1's first.
     var listDocuments: [IRDocument] {
         listed == .tiers ? tierRows.flatMap(\.self).map(\.document) : titleRows.map(\.document)
     }
-    /// A page of the right pane with no paragraph card selected: a document, under the author or the
+    /// A page of the right pane's documents: a document, under the author or the
     /// like (`row`) it is shown for as Authors … as Types.
     struct PreviewPage: Identifiable {
         let row: String?
@@ -499,7 +493,7 @@ final class BrowserModel {
     /// The right pane's pages: every document of the list or Tiers, in the order of the rows of the
     /// view shown. As Documents and in Tiers, a page for each row. As Authors … as Types, each row's
     /// documents one after another, in their order as Documents, so a document with two authors has a
-    /// page under each. As Paragraphs, the documents in the order of their first paragraph card. The
+    /// page under each. As Cards and as Paragraphs, the documents in the order of their first card. The
     /// documents no row is for come last, in their order as Documents.
     var previewPages: [PreviewPage] {
         let documents = listDocuments
@@ -507,11 +501,11 @@ final class BrowserModel {
         switch listView {
         case .documents:
             return documents.map { PreviewPage(row: nil, document: $0) }
-        case .paragraphs:
-            let ids = Self.documentIDs(of: paragraphRows)
+        case .cards, .paragraphs:
+            let ids = cardRows.documentIDs
             let byID = Dictionary(documents.map { ($0.id, $0) }) { first, _ in first }
-            let withParagraphs = Set(ids)
-            return (ids.compactMap { byID[$0] } + documents.filter { !withParagraphs.contains($0.id) })
+            let withCards = Set(ids)
+            return (ids.compactMap { byID[$0] } + documents.filter { !withCards.contains($0.id) })
                 .map { PreviewPage(row: nil, document: $0) }
         default:
             guard let field = listView.field else { return [] }
@@ -523,7 +517,7 @@ final class BrowserModel {
             } + documents.filter { $0.values(of: field).isEmpty }.map { PreviewPage(row: nil, document: $0) }
         }
     }
-    /// The page the right pane shows, or last showed while a paragraph card is chosen: the shown
+    /// The page the right pane shows, or the page of the card it shows: the shown
     /// document's under the row chosen; a row just chosen, its first; a row gone, the document's first;
     /// or the first page.
     var listPage: PreviewPage? {
@@ -533,43 +527,38 @@ final class BrowserModel {
             ?? pages.first { $0.document.id == listDocumentID }
             ?? pages.first
     }
-    /// The page shown, by its ID: a page swiped to chooses its row, as choosing the row shows it.
+    /// The page shown, by its ID: a page swiped to chooses its row, as choosing the row shows it. As
+    /// Paragraphs, whose rows aren't documents, it leaves none chosen.
     var listPageID: PreviewPage.ID? {
         get { listPage?.id }
         set {
             guard let page = previewPages.first(where: { $0.id == newValue }) else { return }
             infoName = page.row
+            listCardSelection = []
             listDocumentID = page.document.id
         }
     }
-    /// Whether View ▸ as Paragraphs … as Websites apply: a list is shown, not Tiers or a document's page.
+    /// Whether View ▸ as Cards … as Types apply: a list is shown, not Tiers or a document's page.
     var switchesView: Bool { list != nil && pageDocumentID == nil }
-    /// The document the right pane shows, or last showed while a paragraph card is chosen.
+    /// The document the right pane shows, or the document of the card it shows.
     var listDocument: IRDocument? { listPage?.document }
-    /// The document of what the right pane shows: the paragraph card's, or the document itself;
-    /// none while several documents are selected, as the right pane then shows how many.
+    /// The document of what the right pane shows: the card's, or the document itself;
+    /// none while several rows are selected, as the right pane then shows how many.
     var shownDocument: IRDocument? {
-        guard !selectsSeveral, !selectsSeveralParagraphs else { return nil }
-        let id = contextDocID ?? listDocument?.id
-        return documents.first { $0.id == id }
+        guard !selectsSeveral, !selectsSeveralCards else { return nil }
+        return pageDocumentID == nil ? listDocument : pageDocument
     }
-    /// The documents selected in the list: the one the right pane shows, none
-    /// while it shows a paragraph card, as Xcode's Project navigator has no
-    /// file selected while the editor shows what another navigator chose.
-    /// Choosing one shows it on the right, so no paragraph card is selected
-    /// then; there is always one while the right pane shows the documents.
+    /// The documents selected in the list as Documents, or in Tiers: the one the right
+    /// pane shows, so there is always one.
     /// Several can be selected, as in Finder's and Music's lists: the right
     /// pane then shows how many, as Mail's shows "2 Mailboxes Selected".
     var titleSelection: Set<String> {
         get {
-            guard listParagraphID == nil, severalListParagraphIDs.isEmpty else { return [] }
             if severalTitleIDs.count > 1 { return severalTitleIDs }
             return listDocument.map { [$0.id] } ?? []
         }
         set {
             guard !newValue.isEmpty else { return }
-            listParagraphID = nil
-            severalListParagraphIDs = []
             if newValue.count == 1 {
                 severalTitleIDs = []
                 listDocumentID = newValue.first
@@ -578,67 +567,42 @@ final class BrowserModel {
             }
         }
     }
-    /// The paragraph cards selected in Paragraphs: one is the one the right
-    /// pane shows with its cards (listParagraphID); several, as in Finder's
-    /// and Music's lists, and the right pane shows how many, as for titles.
-    /// Selecting them leaves none of the titles selected, as one does.
-    var listParagraphSelection: Set<String> {
-        get { severalListParagraphIDs.count > 1 ? severalListParagraphIDs : listParagraphID.map { [$0] } ?? [] }
-        set {
-            if newValue.count > 1 {
-                listParagraphID = nil
-                severalTitleIDs = []
-                severalListParagraphIDs = newValue
-            } else {
-                severalListParagraphIDs = []
-                listParagraphID = newValue.first
-            }
+    /// The cards selected in the list as Cards or as Paragraphs, by their rows' IDs. A list starts with
+    /// none. One chosen shows its document on the right, or itself there as Cards (shownCard); several, as
+    /// in Finder's and Music's lists, show how many, as for titles.
+    var listCardSelection: Set<String> = [] {
+        didSet {
+            guard listCardSelection != oldValue, listCardSelection.count == 1 else { return }
+            listDocumentID = cardRows.chosen(listCardSelection).first?.card.card.docID ?? listDocumentID
         }
     }
-    /// The paragraph cards selected on the document's page shown, as in Paragraphs.
-    var pageParagraphSelection: Set<String> {
-        get { severalPageParagraphIDs.count > 1 ? severalPageParagraphIDs : paragraphID.map { [$0] } ?? [] }
-        set {
-            if newValue.count > 1 {
-                paragraphID = nil
-                severalPageParagraphIDs = newValue
-            } else {
-                severalPageParagraphIDs = []
-                paragraphID = newValue.first
-            }
-        }
+    /// The paragraph cards selected on the document's page shown, as in a list as Paragraphs.
+    var pageSelection: Set<String> = []
+    /// The rows selected in the list shown as Cards or as Paragraphs, or on the document's page, in its order.
+    var selectedCardRows: [CardRow] {
+        pageDocumentID == nil ? cardRows.chosen(listCardSelection) : pageRows.chosen(pageSelection)
     }
-    /// The paragraph cards selected in the list shown (Paragraphs, or the document's page), in its order.
-    var selectedParagraphRows: [ParagraphRow] {
-        let (rows, ids) = pageDocumentID == nil
-            ? (paragraphRows, listParagraphSelection) : (pageRows, pageParagraphSelection)
-        return rows.filter { ids.contains($0.id) }
-    }
-    /// Whether several paragraph cards are selected in the list shown.
-    var selectsSeveralParagraphs: Bool {
-        (pageDocumentID == nil ? severalListParagraphIDs : severalPageParagraphIDs).count > 1
-    }
+    /// Whether several of them are selected.
+    var selectsSeveralCards: Bool { (pageDocumentID == nil ? listCardSelection : pageSelection).count > 1 }
 
     /// Whether several documents are selected in the list or Tiers.
     var selectsSeveral: Bool {
-        pageDocumentID == nil && listParagraphID == nil && severalTitles.count > 1
+        pageDocumentID == nil && severalTitles.count > 1
     }
     private var severalTitles: [IRDocument] {
         severalTitleIDs.count > 1 ? listDocuments.filter { severalTitleIDs.contains($0.id) } : []
     }
     /// The documents the commands for documents are for: those selected in
     /// the list or a Tier, in their order there, or the one the right pane shows;
-    /// while several paragraph cards are selected, their documents, each once, in their order.
+    /// while several cards are selected, their documents, each once, in their order.
     var selectedDocuments: [IRDocument] {
-        if selectsSeveralParagraphs {
-            return Self.documentIDs(of: selectedParagraphRows).compactMap { id in documents.first { $0.id == id } }
+        if selectsSeveralCards {
+            return Self.documentIDs(of: selectedCardRows).compactMap { id in documents.first { $0.id == id } }
         }
         return selectsSeveral ? severalTitles : shownDocument.map { [$0] } ?? []
     }
     /// The list shown, or its search: what its title names, Study studies, and Add to Favorites adds.
-    var listedPage: SidebarItem? {
-        listed.map { listedPosition.query.isEmpty ? $0 : .search(listedPosition.query, $0) }
-    }
+    var listedPage: SidebarItem? { listedPosition.page }
     /// The list's name, as its header has it: “blue” in Today, for a search of it.
     var listTitle: String { listedPage.map(name) ?? "" }
 
@@ -676,10 +640,10 @@ final class BrowserModel {
         search(of: item) == nil ? item.symbol : "folder.badge.gearshape"
     }
     /// Whether the middle column has a selection, for Edit ▸ Deselect All.
-    var canDeselect: Bool { !selectedParagraphRows.isEmpty }
+    var canDeselect: Bool { !selectedCardRows.isEmpty }
 
     func deselect() {
-        if pageDocumentID == nil { listParagraphSelection = [] } else { pageParagraphSelection = [] }
+        if pageDocumentID == nil { listCardSelection = [] } else { pageSelection = [] }
     }
 
     /// What the documents, the dossiers, the bookmarks and `reads` were read from; the right
@@ -687,7 +651,7 @@ final class BrowserModel {
     private var revision: IRRevision?
     private var contentsRevision: IRRevision?
     private var todayRevision: IRRevision?
-    /// A list as read: its paragraph cards, or Tiers' documents, and its documents in their own order.
+    /// A list as read: its cards and paragraph cards, or Tiers' documents, and its documents in their own order.
     private struct ListRead {
         var list: IRList?
         var titles: [IRDocument] = []
@@ -731,11 +695,11 @@ final class BrowserModel {
         severalTitleIDs.formIntersection(documents.map(\.id))
     }
 
-    /// Reads the list of the sidebar row chosen: Today's paragraph cards from
-    /// IR2's queue, the paragraph cards of the cards studied last (Recently
-    /// Studied), the paragraph cards with a bookmark (Bookmarks), or the paragraph cards of a dossier's, an
+    /// Reads the list of the sidebar row chosen: Today's cards from
+    /// IR2's queue, the cards studied last (Recently
+    /// Studied), the cards with a bookmark (Bookmarks), or the cards of a dossier's, an
     /// author's, a classification's, a subject's or a type's documents or of all of them, each document's in its order; or for Tiers, each Tier's
-    /// documents. A newly chosen list starts with no paragraph card selected
+    /// documents. A newly chosen list starts with no card selected
     /// and its first document on the right (Tier 1's first, in Tiers).
     func loadList() async {
         guard let store else { return }
@@ -752,24 +716,25 @@ final class BrowserModel {
                 showTiers()
                 listedPosition = position
                 sortRows()
-                show([], sortedBy: [])
+                show([:])
                 return
             }
             try await readToday(for: item, from: store)
             if listedPosition == position, reads[item] != nil { return }
             guard let read = try await keptRead(item, from: store) else { return }
             let shown = position.query.isEmpty ? read : try await searched(read, of: item, for: position.query, from: store)
-            let sort = paragraphSort(of: item), rows = await paragraphRows(of: shown.list, sortedBy: sort)
+            let rows = await cardRows(of: shown.list, in: item)
             guard listPosition == position else { return }
             if listedPosition != position {
                 // Another search of the same list keeps what is selected where it still is, as typing in
-                // Music's search field keeps the song selected; another list starts with nothing selected.
-                if position.isPlace(of: listedPosition) {
+                // Music's search field keeps the song selected; another list, or another view, as a saved
+                // search's once its query is deleted, starts with nothing selected.
+                if position.isPlace(of: listedPosition), view(of: position.page) == listView {
                     severalTitleIDs.formIntersection(shown.titles.map(\.id))
                 } else {
                     leaveList(for: position)
                 }
-                paragraphTableID += 1
+                cardTableID += 1
             }
             list = shown.list
             listTitles = shown.titles
@@ -780,8 +745,7 @@ final class BrowserModel {
             if let list, item != .today, item != .recentlyStudied { keepDecks(list.decks, of: read.titles.map(\.id)) }
             listedPosition = position
             sortRows()
-            show(rows, sortedBy: sort)
-            if listParagraph == nil { listParagraphID = nil }
+            show(rows)
             // The documents show Today's and Recently Studied's percentages once they are read; the
             // lists don't wait for them. So are their paragraph cards' numbers in their
             // documents, and Today's Last Studied, from the same reading.
@@ -797,7 +761,7 @@ final class BrowserModel {
                     if listed == item {
                         self.list?.takeCounts(of: counts)
                         sortRows()
-                        sortParagraphRows()
+                        makeCardRows()
                     }
                 }
             }
@@ -934,43 +898,24 @@ final class BrowserModel {
         return ListRead(list: read, titles: Self.documents(of: read, in: own, withNone: true))
     }
 
-    /// Reads the selected paragraph card's document and selects the card in
-    /// it, keeping the card selected where it still exists; or the document
-    /// whose page is shown, keeping its selected paragraph card and card where
-    /// they still exist.
+    /// Reads the document of the card selected, for drawing the card in it; or the document
+    /// whose page is shown, for its paragraph cards. For either, what its commands need (progress(of:),
+    /// canMakeMissingCards).
     func loadContents() async {
         guard let store, let id = contextDocID else {
             contents = nil
-            pageRows = []
+            pageRows = CardRows()
             documentHTML = nil
-            paragraphID = nil
-            selectedFor = nil
             return
         }
-        // Another paragraph card of the document already read needs only selecting.
-        if pageDocumentID == nil, contents?.docID == id, selectedFor != listParagraphID {
-            selectListCard()
-            return
-        }
-        let key = contextKey
         do {
             let (contents, html) = try await inBackground { (try store.contents(of: id), try? store.document(id)) }
-            guard contextKey == key else { return }
+            guard contextDocID == id else { return }
             self.contents = contents
             contentsRevision = revision
             sortPageRows()
             documentHTML = html
             documentRevision += 1
-            if pageDocumentID != nil {
-                if paragraph == nil {
-                    paragraphID = nil
-                    cardID = nil
-                } else if cardID != nil, card == nil {
-                    cardID = paragraph?.card.id
-                }
-            } else if selectedFor != listParagraphID || paragraph == nil {
-                selectListCard()
-            }
         } catch {
             self.error = error.localizedDescription
         }
@@ -983,14 +928,13 @@ final class BrowserModel {
         if position.depth > listedPosition.depth {
             heldLists[listedPosition.depth] = HeldList(
                 position: listedPosition, list: list, titles: listTitles,
-                titleRows: titleRows, infoRows: infoRows, paragraphRows: paragraphRows, paragraphRowsSort: paragraphRowsSort,
-                documentID: listDocumentID, paragraphID: listParagraphID, infoName: infoName,
-                titleIDs: severalTitleIDs, paragraphIDs: severalListParagraphIDs)
+                titleRows: titleRows, infoRows: infoRows, cardRows: listRows,
+                documentID: listDocumentID, infoName: infoName,
+                titleIDs: severalTitleIDs, cardIDs: listCardSelection)
         }
         heldLists = heldLists.filter { $0.key < position.depth }
         severalTitleIDs = []
-        severalListParagraphIDs = []
-        listParagraphID = nil
+        listCardSelection = []
         listDocumentID = nil
         infoName = nil
     }
@@ -1007,15 +951,13 @@ final class BrowserModel {
         listTitles = held.titles
         titleRows = held.titleRows
         infoRows = held.infoRows
-        paragraphSorting?.cancel()
-        paragraphRows = held.paragraphRows
-        paragraphRowsSort = held.paragraphRowsSort
-        paragraphTableID += 1
-        listParagraphID = held.paragraphID
+        cardSorting?.cancel()
+        listRows = held.cardRows
+        cardTableID += 1
+        listCardSelection = held.cardIDs
         listDocumentID = held.documentID
         infoName = held.infoName
         severalTitleIDs = held.titleIDs
-        severalListParagraphIDs = held.paragraphIDs
     }
 
     /// Whether a page's document, or its author, subject, classification, website or type, is still there.
@@ -1263,7 +1205,7 @@ final class BrowserModel {
     /// paragraph cards show it at once; Bookmarks, if shown, is read again,
     /// so a paragraph card left with no bookmark leaves it, as a message
     /// unflagged leaves Mail's Flagged mailbox.
-    /// Several cards, as the paragraph cards selected: Bookmark Cards bookmarks
+    /// Several cards, as the rows selected: Bookmark Cards bookmarks
     /// them all unless all have a bookmark, and then Remove Bookmarks takes
     /// theirs away, as Mail's Flag flags all the selected messages.
     func toggleBookmark(_ cards: [IRBrowserCard]) async {
@@ -1286,7 +1228,7 @@ final class BrowserModel {
         // A card of them shown in the study window takes the bookmark too.
         for noteID in noteIDs { collection.review?.bookmarkChanged(noteID: noteID, to: bookmark) }
         sortRows()
-        sortParagraphRows()
+        makeCardRows()
         if listed == .bookmarks { await loadList() }
     }
 
@@ -1310,7 +1252,7 @@ final class BrowserModel {
     // MARK: - Make Missing Paragraph Cards
 
     /// Whether File ▸ Make Missing Paragraph Cards applies: the document the
-    /// right pane shows, read (its page, or a paragraph card's document), has
+    /// right pane shows, read (its page, or a selected card's document), has
     /// paragraphs without a paragraph card.
     var canMakeMissingCards: Bool {
         guard let id = shownDocument?.id, let contents, contents.docID == id else { return false }
@@ -1901,9 +1843,9 @@ final class BrowserModel {
     /// What a Study button, or Study ▸ Study List or Study Document, studies for the list shown or
     /// the document whose page is shown. A document's, a dossier's and Collection's cards are their
     /// documents' paragraph cards and the cards made from their paragraphs, due yet or not; Today's
-    /// are the cards in today's queue, each listed under its paragraph card; Recently Studied's are
-    /// the cards studied since its last paragraph card's were, each listed under its paragraph card;
-    /// Bookmarks' are the bookmarked cards, each listed under its paragraph card. New takes the new
+    /// are the cards in today's queue, which it lists as Cards; Recently Studied's are
+    /// the cards studied since its last paragraph card's were, as it lists them;
+    /// Bookmarks' are the bookmarked cards. New takes the new
     /// ones, Review the others (in learning steps too). The Today page's All is Anki's queue. Every
     /// other choice is studied as Anki's Custom Study studies cards, in a filtered deck in Anki's
     /// Due order (ReviewSession.customStudy): the new cards by their new card position, the order
@@ -1942,15 +1884,17 @@ final class BrowserModel {
         return shownCards?.contains { choice.includes($0) && $0.isStudiable } == true
     }
 
-    /// What Study studies for a paragraph card (its context menu, double-clicking it, Study ▸ Study Paragraph):
-    /// the paragraph card and the cards made from its paragraph, as its Cards list has them, read from
+    /// What Study studies for a row (its context menu, double-clicking it, Study ▸ Study Card or Study
+    /// Paragraph): in a list as Cards, the card; as Paragraphs and on a document's page,
+    /// the paragraph card and the cards made from its paragraph, read from
     /// its document as it is now, in the order Anki studies cards: the Custom Study Session's Due order,
     /// reviews by due date and new cards by their new card position, and Anki's queue putting the new
     /// cards in among the others. One paragraph only: several paragraphs' cards, mixed in Anki's order,
     /// would be a session in an order nobody chose, as several documents' would (studyChoices).
-    /// Nil if the document can't be read, or if there is nothing to study (ParagraphRow.isStudiable).
-    func studySource(paragraph row: ParagraphRow) async -> StudySource? {
+    /// Nil if the document can't be read, or if there is nothing to study (CardRow.isStudiable).
+    func studySource(_ row: CardRow) async -> StudySource? {
         guard let store, row.isStudiable else { return nil }
+        if listsCards { return .cards(StudyList(cardIDs: [row.card.id], title: "the card “\(row.text)”")) }
         let docID = row.card.card.docID
         guard let contents = try? await inBackground({ try store.contents(of: docID) }),
             let paragraph = contents.paragraphs.first(where: { $0.id == row.card.card.anchor })
@@ -1991,10 +1935,9 @@ final class BrowserModel {
         sortPageRows()
     }
 
-    /// A column header of Paragraphs was clicked, or another list's sort applies.
-    func paragraphSortChanged() {
-        paragraphSorting?.cancel()
-        if paragraphSort != paragraphRowsSort { sortParagraphRows(newTable: true) }
+    /// A column header of the cards was clicked, or another list's or view's sort applies.
+    func cardSortChanged() {
+        if cardSort != cardRows.sort { makeCardRows(newTable: true) }
     }
 
     /// A column header of a document's page was clicked.
@@ -2003,53 +1946,60 @@ final class BrowserModel {
         pageTableID += 1
     }
 
-    /// Makes Paragraphs' rows again, sorted, off the main actor, as there may be
-    /// thousands; they are shown once they are made, unless more has changed since.
-    private func sortParagraphRows(newTable: Bool = false) {
-        paragraphSorting?.cancel()
-        let list = list, sort = paragraphSort
-        paragraphSorting = Task {
-            let rows = await paragraphRows(of: list, sortedBy: sort)
+    /// Makes the rows of the list's cards and its paragraph cards again, off the main actor, as there may
+    /// be thousands; they are shown once they are made, unless more has changed since.
+    private func makeCardRows(newTable: Bool = false) {
+        cardSorting?.cancel()
+        guard let listed else { return }
+        let list = list
+        cardSorting = Task {
+            let rows = await cardRows(of: list, in: listed)
             guard !Task.isCancelled else { return }
-            if newTable { paragraphTableID += 1 }
-            show(rows, sortedBy: sort)
+            if newTable { cardTableID += 1 }
+            show(rows)
         }
     }
 
-    private func show(_ rows: [ParagraphRow], sortedBy sort: [KeyPathComparator<ParagraphRow>]) {
-        paragraphSorting?.cancel()
-        paragraphRows = rows
-        paragraphRowsSort = sort
-        // Several paragraph cards stay selected where they still are; one left is selected as one is.
-        if !severalListParagraphIDs.isEmpty {
-            listParagraphSelection = severalListParagraphIDs.intersection(rows.map(\.id))
-        }
+    private func show(_ rows: [ListView: CardRows]) {
+        cardSorting?.cancel()
+        listRows = rows
+        // Cards stay selected where they still are.
+        listCardSelection.formIntersection(cardRows.chosen(listCardSelection).map(\.id))
     }
 
-    private func paragraphRows(of list: IRList?, sortedBy sort: [KeyPathComparator<ParagraphRow>]) async -> [ParagraphRow] {
-        guard let list else { return [] }
+    /// The rows of a list's cards and of its paragraph cards, both, so that the other view shows at once.
+    private func cardRows(of list: IRList?, in item: SidebarItem) async -> [ListView: CardRows] {
+        guard let list else { return [:] }
         let bookmarks = bookmarks
+        let sort = (cards: cardSort(of: item, as: .cards), paragraphs: cardSort(of: item, as: .paragraphs))
         return await inBackground {
-            return list.paragraphs.map { paragraph in
-                ParagraphRow(
+            let cards = list.cards.map { card in
+                CardRow(
+                    id: String(card.id), number: list.number(of: card), card: card,
+                    bookmark: bookmarks.contains(card) ? .itself : .none, leeches: card.isLeech ? 1 : 0,
+                    isStudiable: card.isStudiable, lastStudied: list.cardLastStudied[card.id])
+            }
+            let paragraphs = list.paragraphs.map { paragraph in
+                CardRow(
                     id: paragraph.id, number: list.numbers[paragraph.id], card: paragraph.card,
                     bookmark: bookmarks.state(ofParagraph: paragraph.card), leeches: list.leeches[paragraph.id] ?? 0,
                     isStudiable: list.studiable.contains(paragraph.id),
                     lastStudied: list.lastStudied[paragraph.id])
-            }.stablySorted(using: sort)
+            }
+            return [
+                .cards: CardRows(cards, sortedBy: sort.cards), .paragraphs: CardRows(paragraphs, sortedBy: sort.paragraphs),
+            ]
         }
     }
 
     private func sortPageRows() {
         let numbers = Dictionary((pageContents?.paragraphs ?? []).enumerated().map { ($1.id, $0 + 1) }) { first, _ in first }
-        pageRows = pageParagraphs.map { paragraph in
-            ParagraphRow(
+        pageRows = CardRows(pageParagraphs.map { paragraph in
+            CardRow(
                 id: paragraph.id, number: numbers[paragraph.id], card: paragraph.card, bookmark: bookmarks.state(ofParagraph: paragraph.card),
                 leeches: paragraph.leeches, isStudiable: paragraph.isStudiable, lastStudied: paragraph.lastStudied)
-        }.stablySorted(using: pageSort)
-        if !severalPageParagraphIDs.isEmpty {
-            pageParagraphSelection = severalPageParagraphIDs.intersection(pageRows.map(\.id))
-        }
+        }, sortedBy: pageSort)
+        pageSelection.formIntersection(pageRows.chosen(pageSelection).map(\.id))
     }
 
     /// The paragraph cards of the document's page shown, in its order: those its search finds while
@@ -2097,30 +2047,20 @@ final class BrowserModel {
         }
     }
 
-    /// The list's paragraph card, as if chosen in its document (which selects
-    /// it among its cards too).
-    private func selectListCard() {
-        guard let listParagraph else { return }
-        paragraphID = listParagraph.anchor
-        selectedFor = listParagraph.id
-    }
-
-    /// The paragraph cards' documents, each once, in their order.
-    static func documentIDs(of rows: [ParagraphRow]) -> [String] {
+    /// The cards' documents, each once, in their order.
+    nonisolated static func documentIDs(of rows: [CardRow]) -> [String] {
         var seen: Set<String> = []
         return rows.map(\.card.card.docID).filter { seen.insert($0).inserted }
     }
 
     /// The list's documents: those of its paragraph cards, in the order of
-    /// their first paragraph card there; `withNone`, then the documents with
-    /// none (a dossier's or Collection's), in the order they come.
+    /// their first paragraph card there, and of its cards whose paragraph card is gone; `withNone`, then
+    /// the documents with none (a dossier's or Collection's), in the order they come.
     private static func documents(of list: IRList, in documents: [IRDocument], withNone: Bool) -> [IRDocument] {
-        var ids: [String] = []
-        for paragraph in list.paragraphs where !ids.contains(paragraph.card.card.docID) {
-            ids.append(paragraph.card.card.docID)
-        }
-        let listed = ids.compactMap { id in documents.first { $0.id == id } }
-        return withNone ? listed + documents.filter { !ids.contains($0.id) } : listed
+        var seen: Set<String> = []
+        let ids = (list.paragraphs.map(\.card) + list.cards).map(\.card.docID).filter { seen.insert($0).inserted }
+        let byID = Dictionary(documents.map { ($0.id, $0) }) { first, _ in first }
+        let listed = ids.compactMap { byID[$0] }
+        return withNone ? listed + documents.filter { !seen.contains($0.id) } : listed
     }
 }
-

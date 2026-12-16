@@ -60,9 +60,8 @@ extension IRList {
         var list = IRList(
             paragraphs: kept,
             cards: cards.filter { ids.contains(IRListParagraph.id($0.card.docID, $0.card.paragraph)) })
-        (list.progress, list.decks, list.numbers) = (progress, decks, numbers)
-        (list.lastStudied, list.documentLastStudied, list.leeches) = (lastStudied, documentLastStudied, leeches)
-        (list.studiable, list.day) = (studiable, day)
+        list.takeCounts(of: self)
+        (list.decks, list.day) = (decks, day)
         return list
     }
 }

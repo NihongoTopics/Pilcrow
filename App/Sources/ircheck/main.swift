@@ -993,6 +993,10 @@ check(recentTimes.count == 2 && recentTimes[0] > recentTimes[1]
     && recentPage.first { $0.anchor == "p2" }?.lastStudied == recentTimes[0]
     && recentListed.lastStudied[listedP1.id] == recentTimes[1],
     "Last Studied: a paragraph card's is its cards' last, the same in Recently Studied, a list and its page")
+check(recentTwo.cards.map { recentTwo.cardLastStudied[$0.id] } == recentTimes
+    && recentListed.cardLastStudied[recentCloze.id] == recentTimes[1]
+    && recentListed.cardLastStudied[recentP1.card.id] != recentTimes[1],
+    "Last Studied: a card's is its own last, the same in Recently Studied and a list")
 usleep(2_000)
 let rescheduled = try store.importDocument(
     html: "<div data-ir=\"p1\"><p>z</p></div>", paragraphs: [("p1", "<p>z</p>")], source: "", deckID: 1)

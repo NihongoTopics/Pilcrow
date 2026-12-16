@@ -115,6 +115,8 @@ public struct IRList: Sendable {
     /// When the last studied of each paragraph card's cards (itself or one
     /// made from its paragraph) was studied, by its ID; none if none was.
     public var lastStudied: [String: Date] = [:]
+    /// When each card was last studied, by its ID; none if it never was.
+    public var cardLastStudied: [Int64: Date] = [:]
     /// When the last studied of each document's cards was studied, by its ID; none if none was.
     public var documentLastStudied: [String: Date] = [:]
     /// The leeches among each paragraph card's cards (itself and the cards made
@@ -126,19 +128,14 @@ public struct IRList: Sendable {
     /// Today's: when the day whose queue it is began, by Anki's clock (its
     /// next day starts at the hour the preferences set, not at midnight).
     public var day: Date?
-    /// Where each paragraph card is in `paragraphs`, by its ID.
-    private let places: [String: Int]
 
     public init(paragraphs: [IRListParagraph], cards: [IRBrowserCard]) {
         self.paragraphs = paragraphs
         self.cards = cards
-        places = Dictionary(paragraphs.enumerated().map { ($1.id, $0) }) { first, _ in first }
     }
 
-    /// The paragraph card with the ID, if the list has it.
-    public func paragraph(id: String?) -> IRListParagraph? {
-        id.flatMap { places[$0] }.map { paragraphs[$0] }
-    }
+    /// A card's paragraph's number in its document (numbers).
+    public func number(of card: IRBrowserCard) -> Int? { numbers[IRListParagraph.id(card.card.docID, card.card.paragraph)] }
 
     /// The Progress and Comprehension, the numbers, the Last Studied, the leeches and the
     /// paragraph cards to study of another reading of the same documents' paragraph cards: Today's and
@@ -147,6 +144,7 @@ public struct IRList: Sendable {
         progress = read.progress
         numbers = read.numbers
         lastStudied = read.lastStudied
+        cardLastStudied = read.cardLastStudied
         documentLastStudied = read.documentLastStudied
         leeches = read.leeches
         studiable = read.studiable
@@ -587,6 +585,7 @@ extension IRStore {
             cards: documents.flatMap { byDocument[$0.id] ?? [] })
         list.numbers = numbers
         list.lastStudied = lastStudied
+        list.cardLastStudied = studied
         list.leeches = leeches
         list.studiable = studiable
         list.documentLastStudied = Self.documentLastStudied(byDocument, studied)
@@ -913,7 +912,7 @@ extension IRStore {
         let ids = try lastStudies().sorted { $0.value > $1.value }
         var paragraphs: [IRListParagraph] = []
         var cards: [IRBrowserCard] = []
-        var lastStudied: [String: Date] = [:]
+        var lastStudied: [String: Date] = [:], cardLastStudied: [Int64: Date] = [:]
         var none: Set<String> = []
         // Read a few at a time: the list ends once a paragraph card more would come.
         var start = 0
@@ -935,10 +934,11 @@ extension IRStore {
                     lastStudied[key] = times[card.id]
                 }
                 cards.append(card)
+                cardLastStudied[card.id] = times[card.id]
             }
         }
         var list = IRList(paragraphs: paragraphs, cards: cards)
-        list.lastStudied = lastStudied
+        (list.lastStudied, list.cardLastStudied) = (lastStudied, cardLastStudied)
         // A listed document's last study is among its listed paragraph cards', as those are the latest studied.
         for paragraph in paragraphs {
             guard let date = lastStudied[paragraph.id] else { continue }

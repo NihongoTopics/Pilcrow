@@ -614,18 +614,19 @@ private struct Search: ViewModifier {
 /// Playlist with New Playlist; the menu bar's New Dossier from Selection
 /// names a selection, which a page doesn't have. Open Document has only the
 /// copies the document has. Change Tier, Study Next, Set Reminder…, Postpone
-/// Document and Unbury Cards are left out where they don't apply: for a
-/// document with no cards, with no new cards, with no cards never studied,
-/// or with no buried cards (BrowserModel.progress(of:)). Postpone Document,
-/// Set Reminder… and Delete from Collection are left out for the document of
-/// the card the study window shows. In a dossier's list, Remove from Dossier
+/// Document, Unbury Cards and Mark as Read are left out where they don't
+/// apply: for a document with no cards, with no new cards, with no cards never
+/// studied, with no buried cards, or that isn't completely new
+/// (BrowserModel.progress(of:)). Postpone Document, Set Reminder…, Mark as Read
+/// and Delete from Collection are left out for the document of the card the
+/// study window shows. In a dossier's list, Remove from Dossier
 /// takes the document out of it, as Photos' Remove from Album takes a photo
 /// out of an album. Delete from Collection is last, as Delete from Library is
 /// near the end of a song's in Music. For several titles selected, the items
 /// that apply to them all, as Finder's and Music's menus for several items:
 /// Add to Dossier, Get Info (Music's Get Info for several songs), Change Tier
 /// (their Tier checked if they have one Tier), Study Next, Postpone
-/// Documents, Unbury Cards, Remove from Dossier and Delete from Collection;
+/// Documents, Unbury Cards, Mark as Read, Remove from Dossier and Delete from Collection;
 /// not the items for one document, Open Document, Show Statistics and Set Reminder….
 /// In the More menu of a document's page searched, Add to Favorites adds the search, and Save as a
 /// Smart Dossier saves it.
@@ -673,6 +674,9 @@ private struct DocumentMenuItems: View {
                 }
                 if browser.canUnbury(documents) {
                     Button("Unbury Cards") { Task { await browser.unbury(documents) } }
+                }
+                if browser.canMarkAsRead(documents) {
+                    Button("Mark as Read") { Task { await browser.markAsRead(documents) } }
                 }
             }
             if browser.canRemove(documents) || browser.canDelete(documents) {

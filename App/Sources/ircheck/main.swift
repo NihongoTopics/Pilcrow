@@ -4,7 +4,7 @@
 // notes after each step;
 // read the document back as the browser lists it; bookmark cards; then add Pilcrow's decks, move the document between them, list the
 // Tiers' documents and each document's deck, move a document in Tiers as the browser's Change Tier does, delete a document from the collection, and scale the study limits of a parent deck's subdecks; Get Info's info, and the byline import
-// writes under a web page's title; a document's statistics, from its cards and the review log; Recently Studied; Postpone Document; Study Next; Postpone Automatically; Set Reminder and Reminders; and Copy PBIR Decks from an "Anki" collection to a new Pilcrow one and back.
+// writes under a web page's title; a document's statistics, from its cards and the review log; Recently Studied; Postpone Document; Study Next; Postpone Automatically; Set Reminder and Reminders; Mark as Read; and Copy PBIR Decks from an "Anki" collection to a new Pilcrow one and back.
 //
 // Usage: ircheck
 
@@ -353,7 +353,7 @@ _ = try store.list(of: store.documents())
 _ = try store.tiers(of: store.documents())
 _ = try store.today(deckID: 1)
 _ = try store.bookmarks()
-_ = try store.recentlyStudied(limit: 10)
+_ = try store.recentlyStudied()
 check(try store.revision() == revision, "reading the lists changes nothing they are read from")
 usleep(2_000)
 try store.save(docID: scanned, change: IRChange(html: try store.document(scanned) + " ", texts: [:]), deckID: 1)
@@ -962,9 +962,9 @@ check(totals(try store.statistics(of: .info(.author, "Heather Newell"))!) == dos
 try store.setInfo(IRDocumentInfo(), of: historied)
 try store.setInfo(IRDocumentInfo(), of: docID)
 
-// Recently Studied: the paragraph cards of the cards studied last, the most recent first, each once, where the last
-// studied of its paragraph's cards comes. Answered an hour from now, a minute apart, so they come after all the rest;
-// Set Due Date isn't studying.
+// Recently Studied: the cards studied today and yesterday, the most recent first, and their paragraph cards, each once,
+// where the last studied of its paragraph's cards comes. Answered an hour from now, a minute apart, so they come
+// before all the rest; Set Due Date isn't studying.
 let recentContents = try store.contents(of: docID)
 let recentP1 = recentContents.paragraphs.first { $0.anchor == "p1" }!, recentP2 = recentContents.paragraphs.first { $0.anchor == "p2" }!
 let recentCloze = recentP1.cards.first { $0.card.kind == .cloze }!
@@ -977,14 +977,22 @@ for (minutes, id) in [(1, recentP2.card.id), (2, recentCloze.id), (3, recentP2.c
         $0.answeredAtMillis = Int64(Date.now.timeIntervalSince1970 * 1000) + 3_600_000 + Int64(minutes) * 60_000
     })
 }
-let recentOne = try store.recentlyStudied(limit: 1)
-check(recentOne.paragraphs.map(\.anchor) == ["p2"] && recentOne.cards.map(\.id) == [recentP2.card.id],
-    "Recently Studied: the paragraph card studied last, once, with its card")
-let recentTwo = try store.recentlyStudied(limit: 2)
-check(recentTwo.paragraphs.map(\.card.id) == [recentP2.card.id, recentP1.card.id]
-    && recentTwo.cards.map(\.id) == [recentP2.card.id, recentCloze.id],
-    "a paragraph card comes where a card made from its paragraph was studied, with that card")
-let recentTimes = recentTwo.paragraphs.compactMap { recentTwo.lastStudied[$0.id] }
+usleep(2_000)
+let yesterdays = try store.importDocument(
+    html: (1...2).map { "<div data-ir=\"p\($0)\"><p>\($0)</p></div>" }.joined(),
+    paragraphs: (1...2).map { ("p\($0)", "<p>\($0)</p>") }, source: "", deckID: 1)
+let yesterdaysCards = try store.contents(of: yesterdays).paragraphs.map(\.card.id)
+try answer(yesterdaysCards[0], daysAgo: 1, review(5))
+try answer(yesterdaysCards[1], daysAgo: 2, review(5))
+let recent = try store.recentlyStudied()
+check(recent.paragraphs.prefix(2).map(\.card.id) == [recentP2.card.id, recentP1.card.id]
+    && recent.cards.prefix(2).map(\.id) == [recentP2.card.id, recentCloze.id]
+    && Set(recent.paragraphs.map(\.id)).count == recent.paragraphs.count && Set(recent.cards.map(\.id)).count == recent.cards.count,
+    "Recently Studied: the cards studied last first, each once, a paragraph card where a card made from its paragraph was studied")
+check(recent.cards.contains { $0.id == yesterdaysCards[0] } && !recent.cards.contains { $0.id == yesterdaysCards[1] }
+    && !recent.cards.contains { historyIDs.contains($0.id) },
+    "Recently Studied holds a card studied yesterday, and none last studied before")
+let recentTimes = recent.paragraphs.prefix(2).compactMap { recent.lastStudied[$0.id] }
 let recentPage = try store.contents(of: docID).paragraphs
 let recentListed = try store.list(of: [listed[0]], onlyTheirCards: true)
 let listedP1 = recentListed.paragraphs.first { $0.anchor == "p1" }!
@@ -993,7 +1001,8 @@ check(recentTimes.count == 2 && recentTimes[0] > recentTimes[1]
     && recentPage.first { $0.anchor == "p2" }?.lastStudied == recentTimes[0]
     && recentListed.lastStudied[listedP1.id] == recentTimes[1],
     "Last Studied: a paragraph card's is its cards' last, the same in Recently Studied, a list and its page")
-check(recentTwo.cards.map { recentTwo.cardLastStudied[$0.id] } == recentTimes
+check(recent.cards.prefix(2).map { recent.cardLastStudied[$0.id] } == recentTimes
+    && recent.documentLastStudied[docID] == recentTimes[0]
     && recentListed.cardLastStudied[recentCloze.id] == recentTimes[1]
     && recentListed.cardLastStudied[recentP1.card.id] != recentTimes[1],
     "Last Studied: a card's is its own last, the same in Recently Studied and a list")
@@ -1006,7 +1015,7 @@ _ = try backend.setDueDate(.with {
     $0.days = "0"
 })
 check(try backend.getReviewLogs(.with { $0.cid = rescheduledCard }).entries.count == 1
-    && !store.recentlyStudied(limit: 10_000).cards.contains { $0.id == rescheduledCard },
+    && !store.recentlyStudied().cards.contains { $0.id == rescheduledCard },
     "a card given a due date isn't studied")
 
 // Postpone Document: in a document whose paragraphs are p1, p3, p2 in its order, p1 is mature and on time, p3 mature and
@@ -1172,6 +1181,62 @@ check(try store.setReminder(docID: reminderDoc, from: dayAfter, through: dayAfte
     && reminderCards.dropFirst().map { id in try backend.getCard(.with { $0.cid = id }).due } == [reminderToday + 2, reminderToday + 2, reminderToday + 2]
     && store.unstudiedCards(of: reminderDoc).map(\.id) == Array(reminderCards.dropFirst()),
     "set again, its cards keep their order")
+
+// Mark as Read: every card of a completely new document, with its clozes and quiz cards, is rated Good: a review card
+// due in about 47 days (43 to 51), the cards spread over those days, few on a day that already has many reviews, and
+// none of a note buried for another. They are studied today, but today's limits stay as they were.
+func newDocument(_ paragraphs: Int, in deckID: Int64) throws -> String {
+    usleep(2_000)
+    return try store.importDocument(
+        html: (1...paragraphs).map { "<div data-ir=\"p\($0)\"><p>\($0)</p></div>" }.joined(),
+        paragraphs: (1...paragraphs).map { ("p\($0)", "<p>\($0)</p>") }, source: "", deckID: deckID)
+}
+let tier8 = decks[IRDecks.tiers[7]]!
+let busyDay = try newDocument(100, in: tier8)
+let busyCards = try paragraphIDs(busyDay)
+_ = try backend.setDueDate(.with { ($0.cardIds, $0.days) = (busyCards, "47") })
+let readDoc = try newDocument(60, in: tier8)
+let readFirst = try store.contents(of: readDoc).paragraphs[0].card.card
+check(try store.createQuiz(
+    kind: .enumeration, on: readFirst, values: ["Question": "Which?", "Items": "{{c1::One}}<br>{{c2::Two}}"], text: readFirst.text, deckID: tier8),
+    "an Enumeration card, whose note has several cards, to mark as read")
+let studiedToday = { try [tier8, decks[IRDecks.root]!].map { id in try backend.countsForDeckToday(.with { $0.did = id }) } }
+let (studiedBeforeReading, readCards) = (try studiedToday(), try backend.cardIDs(matching: "\"DocId:\(readDoc)\""))
+check(try readCards.count == 62 && store.progress(of: readDoc).isNew, "a document just imported is completely new, with a card made from it too")
+check(try store.markAsRead(docID: readDoc) == readCards.count, "Mark as Read rates all its cards")
+let markedCards = try readCards.map { id in try backend.getCard(.with { $0.cid = id }) }
+check(markedCards.allSatisfy { $0.ctype == 2 && $0.queue == 2 && $0.reps == 1 && (43...51).contains($0.interval) && $0.deckID == tier8 && $0.originalDeckID == 0 },
+    "each is a review card in its Tier due in about 47 days, as Good makes it, and none is buried")
+let byInterval = Dictionary(grouping: markedCards, by: \.interval).mapValues(\.count)
+check(byInterval.count >= 7 && byInterval[47, default: 0] <= 1, "spread over the days, off the day with many reviews")
+check(try readCards.allSatisfy { id in
+    try backend.getReviewLogs(.with { $0.cid = id }).entries.map(\.buttonChosen) == [3]
+}, "the review log has one answer for each, Good")
+check(try studiedToday() == studiedBeforeReading, "today's limits stay as they were, its Tier's and IR2's")
+let readProgress = try store.progress(of: readDoc)
+check(!readProgress.isNew && readProgress.progress == 100 && readProgress.comprehension < 100, "its Progress is 100%, and it isn't new")
+check(try Set(store.recentlyStudied().cards.map(\.id)).isSuperset(of: readCards), "Recently Studied has its cards")
+check(try store.markAsRead(docID: readDoc) == 0, "marked once, it isn't marked again")
+// Postpone Document takes it back, once its cards are no longer buried.
+try store.postpone(docID: readDoc)
+check(try !store.progress(of: readDoc).isNew && store.markAsRead(docID: readDoc) == 0, "a document with buried cards isn't completely new")
+try store.unbury(docIDs: [readDoc])
+check(try store.progress(of: readDoc).isNew, "postponed, its cards are all new again")
+// One card studied, suspended, buried or with a due date, and the document stays as it is.
+for (name, change) in [
+    ("studied", { id in try answer(id, daysAgo: 0, review(5)) }),
+    ("suspended", { id in _ = try backend.buryOrSuspendCards(.with { ($0.cardIds, $0.mode) = ([id], .suspend) }) }),
+    ("buried", { id in _ = try backend.buryOrSuspendCards(.with { ($0.cardIds, $0.mode) = ([id], .buryUser) }) }),
+    ("given a due date", { id in _ = try backend.setDueDate(.with { ($0.cardIds, $0.days) = ([id], "3") }) }),
+] as [(String, (Int64) throws -> Void)] {
+    let doc = try newDocument(2, in: tier8)
+    let cards = try paragraphIDs(doc)
+    try change(cards[0])
+    let before = try backend.getCard(.with { $0.cid = cards[1] })
+    check(try !store.progress(of: doc).isNew && store.markAsRead(docID: doc) == 0 && backend.getCard(.with { $0.cid = cards[1] }) == before,
+        "a document with a card \(name) isn't marked")
+}
+check(try store.markAsRead(docID: "none") == 0, "nor one with no cards")
 
 // A day's reviews mix documents: the preset's Review Sort Order is a new preset's, Due date, then random, so a
 // reminder's cards of one day come in random order among them.

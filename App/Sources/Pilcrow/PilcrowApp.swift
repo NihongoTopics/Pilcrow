@@ -232,6 +232,10 @@ private struct MenuCommands: Commands {
             // after a card of their note was studied. Anki's own word, as the cards' status is Buried.
             Button("Unbury Cards") { Task { await browser?.unbury(selected) } }
                 .disabled(browser?.canUnbury(selected) != true)
+            // For completely new documents, read elsewhere: after the commands for when to read them. No
+            // alert, and Mail's words.
+            Button("Mark as Read") { Task { await browser?.markAsRead(selected) } }
+                .disabled(browser?.canMarkAsRead(selected) != true)
             Divider()
             // Takes the documents out of the dossier the browser lists.
             Button("Remove from Dossier") { Task { await browser?.remove(selected) } }

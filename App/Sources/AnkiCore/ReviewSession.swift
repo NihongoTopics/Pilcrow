@@ -69,6 +69,26 @@ public final class ReviewSession: Sendable {
         _ = try backend.emptyFilteredDeck(.with { $0.did = deck.id })
     }
 
+    /// Rates cards Good without showing them, as Anki's Grade Now does: each gets
+    /// the interval Good gives it, made a little longer or shorter, to a day with
+    /// fewer reviews. They are rated in the Custom Study Session, as a list's cards
+    /// are studied, so they don't use up the day's limits of their decks: Anki
+    /// counts a card for the deck it is in. There is one such session, so not while
+    /// a list is studied, whose cards it would send back. Anki weighs the days (its
+    /// load balancer) with what it keeps beside its queue, so the queue is made first.
+    func rateGood(_ cardIDs: [Int64]) throws {
+        // Each card goes back to its deck as it is rated; all of them, if rating them fails.
+        defer { try? emptyCustomStudy() }
+        _ = try customStudy(cardIDs: cardIDs)
+        try backend.queueLock.withLock {
+            _ = try backend.getQueuedCards(.with { $0.fetchLimit = 0 })
+            _ = try backend.gradeNow(.with {
+                $0.cardIds = cardIDs
+                $0.rating = .good
+            })
+        }
+    }
+
     public func answer(_ card: ReviewCard, rating: Rating, millisecondsTaken: Int) throws {
         let newState = switch rating {
         case .again: card.states.again

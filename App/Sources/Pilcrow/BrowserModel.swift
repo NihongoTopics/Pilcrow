@@ -393,8 +393,6 @@ final class BrowserModel {
     var showsFavorites: Bool { !hiddenSidebarItems.contains(.favorites) }
 
     private var store: IRStore? { collection.store }
-    /// How many paragraph cards Recently Studied lists.
-    private nonisolated static let recentlyStudiedLimit = 200
     /// IR2, whose queue Today lists.
     private var deckID: Int64? { collection.deck?.id }
     /// The Tier decks, Tier 1's first, for Change Tier.
@@ -407,7 +405,7 @@ final class BrowserModel {
     private var decks: [String: Int64] = [:]
     /// Tells the user of a save that failed, in an alert over the browser (CollectionModel.alerts).
     private func report(_ alert: CollectionModel.AlertText) { collection.alerts.append(alert) }
-    /// The document of the card the study window shows, which can't be postponed or deleted.
+    /// The document of the card the study window shows, which can't be postponed, marked as read or deleted.
     private var studiedDocumentID: String? { collection.review?.irCard?.docID }
     /// The documents Postpone Document asks about, in an alert, before postponing them.
     var documentsToPostpone: [IRDocument] = []
@@ -802,7 +800,7 @@ final class BrowserModel {
             guard deckID != nil, let today else { return nil }
             return ListRead(list: today, titles: Self.documents(of: today, in: documents, withNone: false))
         case .recentlyStudied:
-            let read = try await inBackground { try store.recentlyStudied(limit: Self.recentlyStudiedLimit) }
+            let read = try await inBackground { try store.recentlyStudied() }
             return ListRead(list: read, titles: Self.documents(of: read, in: documents, withNone: false))
         case .bookmarks:
             let all = documents
@@ -1086,6 +1084,33 @@ final class BrowserModel {
             ? "Couldn’t unbury the cards of “\(documents[0].title)”" : "Couldn’t unbury the documents’ cards"
         ) { store in
             try store.unbury(docIDs: ids)
+        }
+    }
+
+    // MARK: - Mark as Read
+
+    /// Whether Mark as Read applies to the documents: each of them is
+    /// completely new (IRDocumentProgress.isNew), as all of them are marked;
+    /// the study window shows a card of none of them, as for Postpone Document;
+    /// and no list of cards is studied, as marking would take the session's
+    /// place (ReviewSession.rateGood).
+    func canMarkAsRead(_ documents: [IRDocument]) -> Bool {
+        store != nil && !collection.inCustomStudy && !documents.isEmpty
+            && documents.allSatisfy { $0.id != studiedDocumentID && progress(of: $0.id)?.isNew == true }
+    }
+
+    /// Mark as Read, for documents read elsewhere: all their cards are rated
+    /// Good (IRStore.markAsRead), one document after another in the order they
+    /// are selected; with no alert, as Mail and Podcasts mark without one, and
+    /// Postpone Document makes the cards new again. The documents, the list and
+    /// the right pane are read again, as the cards' status changes.
+    func markAsRead(_ documents: [IRDocument]) async {
+        guard canMarkAsRead(documents) else { return }
+        let ids = documents.map(\.id)
+        await change(failure: documents.count == 1
+            ? "Couldn’t mark “\(documents[0].title)” as read" : "Couldn’t mark the documents as read"
+        ) { store in
+            for id in ids { try store.markAsRead(docID: id) }
         }
     }
 

@@ -626,6 +626,20 @@ public final class IRStore: Sendable {
         }).count)
     }
 
+    /// File ▸ Mark as Read: every card of a completely new document, the
+    /// paragraph cards and those made from its paragraphs, is rated Good, in
+    /// their order in Anki's new card order, as if each had been studied now
+    /// (ReviewSession.rateGood), outside the day's limits; not while a list is
+    /// studied. A document that isn't completely new, as it may no longer be
+    /// since the browser read it, stays as it is. Returns how many cards it rated.
+    @discardableResult
+    public func markAsRead(docID: String) throws -> Int {
+        let cards = try backend.cards(matching: Self.search(forCardsOf: docID)).sorted { $0.isNewBefore($1) }
+        guard cards.areAllNewToStudy else { return 0 }
+        try ReviewSession(backend: backend).rateGood(cards.map(\.id))
+        return cards.count
+    }
+
     /// File ▸ Make Missing Paragraph Cards: a new paragraph note, with a new
     /// card, for each of `paragraphs` (the document's paragraphs that would be
     /// cards, as import makes them: their IDs and HTML, in its order) that has

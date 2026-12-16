@@ -374,6 +374,9 @@ public struct IRDocumentProgress: Sendable {
     /// All the document's new cards that Anki would study (not suspended or buried), which
     /// File ▸ Study Next is for: it moves the others with them, but they wouldn't come next.
     public let newCards: Int
+    /// Whether the document is completely new, which File ▸ Mark as Read is for: it has cards, and
+    /// all of them are new cards that Anki would study, none studied, with a reminder, suspended or buried.
+    public let isNew: Bool
     /// All the document's buried cards, which File ▸ Unbury Cards brings back.
     public let buriedCards: Int
     /// All the document's cards never studied and not suspended, which File ▸ Set Reminder… gives due dates.
@@ -408,7 +411,7 @@ extension IRDocumentProgress {
             studied: kept.filter { $0.kind == .paragraph }.count,
             comprehended: kept.filter(\.anki.isMature).count, fewerCards: originalCards - cards.count,
             inStepsOrOverdue: cards.filter { $0.anki.isInSteps || $0.anki.isOverdue(timing) }.count,
-            newCards: cards.filter { $0.anki.ctype == 0 && $0.anki.queue >= 0 }.count,
+            newCards: cards.filter(\.anki.isNewToStudy).count, isNew: cards.map(\.anki).areAllNewToStudy,
             buriedCards: cards.filter(\.anki.isBuried).count,
             unstudiedCards: cards.filter(\.anki.isUnstudied).count,
             leeches: cards.filter(\.anki.isLeech).count)
@@ -426,7 +429,7 @@ extension IRDocumentProgress {
             paragraphCards: base, originalCards: base, studied: documents.map(\.studied).reduce(0, +),
             comprehended: documents.map(\.comprehended).reduce(0, +),
             fewerCards: documents.map(\.fewerCards).reduce(0, +), inStepsOrOverdue: documents.map(\.inStepsOrOverdue).reduce(0, +),
-            newCards: documents.map(\.newCards).reduce(0, +),
+            newCards: documents.map(\.newCards).reduce(0, +), isNew: !documents.isEmpty && documents.allSatisfy(\.isNew),
             buriedCards: documents.map(\.buriedCards).reduce(0, +),
             unstudiedCards: documents.map(\.unstudiedCards).reduce(0, +),
             leeches: documents.map(\.leeches).reduce(0, +))
@@ -446,6 +449,8 @@ extension Anki_Cards_Card {
     /// (and Postpone Document) starts them over. A card Set Reminder gave a
     /// due date is a review card that hasn't been.
     var wasStudied: Bool { reps > 0 }
+    /// A new card that Anki would study: not suspended or buried.
+    var isNewToStudy: Bool { ctype == 0 && queue >= 0 }
     /// Never studied and not suspended: a new card, or one with a reminder.
     var isUnstudied: Bool { !wasStudied && queue != -1 }
     /// In learning or relearning steps.
@@ -475,6 +480,11 @@ extension Anki_Cards_Card {
         return homeDue > 1_000_000_000
             ? Int64(homeDue) < timing.nextDayAt - 86_400 : Int(homeDue) < Int(timing.daysElapsed)
     }
+}
+
+extension [Anki_Cards_Card] {
+    /// Whether a document with these cards is completely new (IRDocumentProgress.isNew).
+    var areAllNewToStudy: Bool { !isEmpty && allSatisfy(\.isNewToStudy) }
 }
 
 /// What the browser's lists are read from, at one moment: while it stays the same, what was read
@@ -903,47 +913,33 @@ extension IRStore {
         return list
     }
 
-    /// The paragraph cards of the cards studied most recently, `limit` of
-    /// them at most: those whose last studied card (the paragraph card or
-    /// one made from its paragraph) was studied after the others', with when
-    /// it was. The cards are those studied since the last paragraph card's
-    /// last one was. A card whose paragraph card is gone has none to list.
-    public func recentlyStudied(limit: Int) throws -> IRList {
-        let ids = try lastStudies().sorted { $0.value > $1.value }
+    /// The cards studied today and yesterday, by Anki's days (its search rated:2, which finds
+    /// answers, not a due date given), the last studied first; and the paragraph cards they stand
+    /// for, each where the first of its cards comes, with when that was. A card whose paragraph
+    /// card is gone has none to list.
+    public func recentlyStudied() throws -> IRList {
+        let times = try lastStudies()
+        let studied = try browserCards(backend.cards(matching: "rated:2 \(Self.notesSearch)"))
+            .compactMap { card in times[card.id].map { (card, $0) } }.sorted { $0.1 > $1.1 }
         var paragraphs: [IRListParagraph] = []
         var cards: [IRBrowserCard] = []
         var lastStudied: [String: Date] = [:], cardLastStudied: [Int64: Date] = [:]
-        var none: Set<String> = []
-        // Read a few at a time: the list ends once a paragraph card more would come.
-        var start = 0
-        reading: while start < ids.count {
-            let end = min(start + limit, ids.count)
-            let read = try browserCards(try ids[start..<end].map { id, _ in try backend.card(id) })
-            let times = Dictionary(ids[start..<end].map { ($0.key, $0.value) }) { first, _ in first }
-            start = end
-            for card in read {
-                let key = "\(card.card.docID) \(card.card.paragraph)"
-                if lastStudied[key] == nil {
-                    guard !none.contains(key) else { continue }
-                    guard paragraphs.count < limit else { break reading }
-                    guard let paragraphCard = try paragraphCard(of: card) else {
-                        none.insert(key)
-                        continue
-                    }
-                    paragraphs.append(IRListParagraph(anchor: card.card.paragraph, card: paragraphCard))
-                    lastStudied[key] = times[card.id]
-                }
-                cards.append(card)
-                cardLastStudied[card.id] = times[card.id]
+        var documentLastStudied: [String: Date] = [:]
+        // The first card of a paragraph, or of a document, is its last studied.
+        for (card, date) in studied {
+            let id = IRListParagraph.id(card.card.docID, card.card.paragraph)
+            if lastStudied[id] == nil {
+                guard let paragraphCard = try paragraphCard(of: card) else { continue }
+                paragraphs.append(IRListParagraph(anchor: card.card.paragraph, card: paragraphCard))
+                lastStudied[id] = date
             }
+            cards.append(card)
+            cardLastStudied[card.id] = date
+            if documentLastStudied[card.card.docID] == nil { documentLastStudied[card.card.docID] = date }
         }
         var list = IRList(paragraphs: paragraphs, cards: cards)
         (list.lastStudied, list.cardLastStudied) = (lastStudied, cardLastStudied)
-        // A listed document's last study is among its listed paragraph cards', as those are the latest studied.
-        for paragraph in paragraphs {
-            guard let date = lastStudied[paragraph.id] else { continue }
-            list.documentLastStudied[paragraph.card.card.docID] = max(list.documentLastStudied[paragraph.card.card.docID] ?? date, date)
-        }
+        list.documentLastStudied = documentLastStudied
         return list
     }
 

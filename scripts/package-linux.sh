@@ -2,7 +2,7 @@
 # Packs a built Pilcrow for Linux into build/linux/pilcrow-<version>-linux-<arch>.tar.gz:
 # the start script (linux/pilcrow), an installer for one user, the desktop entry
 # and icon, and in lib/pilcrow the app with what it reads beside itself
-# (Readability.js and import.js for Import, Help/Pilcrow.help for Help).
+# (Readability's scripts and import.js for Import, Help/Pilcrow.help for Help).
 # Build first, as linux/README.md says:
 #   x86_64:  App/.build/release/PilcrowLinux
 #   aarch64: App/.build-aarch64/release/PilcrowLinux (cross build, linux/cross)
@@ -32,7 +32,7 @@ mkdir -p "$stage/lib/pilcrow/Help" "$stage/share/applications" "$stage/share/ico
 cp "$binary" "$stage/lib/pilcrow/PilcrowLinux"
 # A smaller download: the symbols are only for the debugger.
 if command -v llvm-strip >/dev/null; then llvm-strip "$stage/lib/pilcrow/PilcrowLinux"; fi
-cp "$ir/vendor/Readability/Readability.js" "$ir/vendor/PBIR/import.js" "$stage/lib/pilcrow/"
+cp "$ir/vendor/Readability/"*.js "$ir/vendor/PBIR/import.js" "$stage/lib/pilcrow/"
 cp -R "$ir/Help/Pilcrow.help" "$stage/lib/pilcrow/Help/"
 cp "$ir/linux/pilcrow" "$ir/linux/install.sh" "$stage/"
 cp "$ir/linux/io.github.nihongotopics.Pilcrow.desktop" "$stage/share/applications/"

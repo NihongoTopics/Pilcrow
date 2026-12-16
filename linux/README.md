@@ -78,5 +78,5 @@ On an ARM Linux computer itself, the steps for x86_64 above apply unchanged.
 - PDFs show in WebKit's own PDF viewer.
 - Statistics are drawn in a page instead of with Swift Charts.
 - Help ▸ Pilcrow Help shows Help/Pilcrow.help in a window of its own.
-- Import reads Readability.js and import.js from beside the app, where
+- Import reads Readability's scripts and import.js from beside the app, where
   scripts/package-linux.sh puts them.

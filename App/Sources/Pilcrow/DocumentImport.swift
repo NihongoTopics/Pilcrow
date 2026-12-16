@@ -56,27 +56,42 @@ enum DocumentImport {
 
     static func prepare(_ url: URL) async throws -> Prepared {
         let (text, kind) = url.isFileURL ? read(try Data(contentsOf: url), path: url.path) : try await fetch(url)
-        // An HTML page is read as WebKit shows it, its scripts run, in a page with no view: a page
-        // its scripts draw (Scrapbox's) has its article only then. Readability tries
-        // once the page has loaded, and every half second after, for ten seconds.
-        let page = WebPage()
+        let source: [String: Any] = [
+            "source": text, "kind": kind.rawValue, "url": url.isFileURL ? "" : url.absoluteString,
+        ]
+        // An HTML page is read as WebKit shows it, its scripts run, in a page with no view. Readability
+        // tries once the page has loaded, and every half second after, for ten seconds. When the HTML
+        // the server sent has no article, the page's scripts draw it (Scrapbox's, X's), and what is
+        // around it, its menus and title, may be drawn first and taken for one. So such a page must also
+        // pass Firefox's test for offering its Reader View, on the text that shows; if it never does,
+        // the last article found is taken.
+        var isDrawn = false
+        if kind == .html {
+            isDrawn = try await WebPage().callJavaScript(
+                BundledScript.readability + BundledScript.importer + "\nreturn !!irReadArticle(source, url).error;",
+                arguments: source, contentWorld: .defaultClient) as? Bool == true
+        }
+        let page = isDrawn ? pageWithFrames() : WebPage()
         if kind == .html {
             for try await _ in page.load(html: text, baseURL: url.isFileURL ? URL(string: "about:blank")! : url) {}
         }
         let deadline = ContinuousClock.now + .seconds(10)
-        var result: [String: Any]
+        var found: [String: Any]?
         while true {
             guard let tried = try await page.callJavaScript(
-                BundledScript.readability + BundledScript.importer
-                    + "\nreturn irImport(kind === 'html' ? document.documentElement.outerHTML : source, kind, url);",
-                arguments: ["source": text, "kind": kind.rawValue, "url": url.isFileURL ? "" : url.absoluteString],
-                contentWorld: .defaultClient) as? [String: Any]
+                BundledScript.readability + BundledScript.readerable + BundledScript.importer + """
+
+                    const article = irImport(kind === 'html' ? document.documentElement.outerHTML : source, kind, url);
+                    const shows = !isDrawn || isProbablyReaderable(document, (node) => node.checkVisibility());
+                    return { ...article, shows };
+                    """,
+                arguments: source.merging(["isDrawn": isDrawn]) { $1 }, contentWorld: .defaultClient) as? [String: Any]
             else { throw CocoaError(.fileReadCorruptFile) }
-            result = tried
-            if result["error"] == nil || ContinuousClock.now >= deadline { break }
+            if tried["error"] == nil { found = tried }
+            if tried["error"] == nil && tried["shows"] as? Bool == true || ContinuousClock.now >= deadline { break }
             try await Task.sleep(for: .milliseconds(500))
         }
-        if result["error"] != nil { throw Failure.noArticle }
+        guard let result = found else { throw Failure.noArticle }
         guard let html = result["html"] as? String, let paragraphs = result["paragraphs"] as? [[String: String]],
             let images = result["images"] as? [String]
         else { throw CocoaError(.fileReadCorruptFile) }
@@ -115,6 +130,24 @@ enum DocumentImport {
             source: url.isFileURL ? "" : url.absoluteString,
             info: author?.isEmpty == false || date != nil
                 ? IRDocumentInfo(author: author?.isEmpty == false ? author : nil, date: date) : nil)
+    }
+
+    /// A page with no view, for an article its scripts draw. WebKit draws no frames for a page with no
+    /// view, and what the scripts leave for the next frame would never happen: React then shows the
+    /// parts of a page that come late, an X Article's text among them. A timer stands in for the frames.
+    private static func pageWithFrames() -> WebPage {
+        #if canImport(WebKit)
+        let configuration = WebPage.Configuration()
+        configuration.userContentController.addUserScript(WKUserScript(
+            source: """
+                window.requestAnimationFrame = (callback) => setTimeout(() => callback(performance.now()), 16);
+                window.cancelAnimationFrame = clearTimeout;
+                """,
+            injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        return WebPage(configuration: configuration)
+        #else
+        return WebPage()
+        #endif
     }
 
     // MARK: - Kinds of text

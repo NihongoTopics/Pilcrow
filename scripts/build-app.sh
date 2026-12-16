@@ -91,8 +91,9 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 PLIST
 
 # The scripts the app reads from its Resources (BundledScript): Mozilla
-# Readability, and the add-on's import.js, the same file as in the add-on.
-cp "$ir/vendor/Readability/Readability.js" "$ir/vendor/PBIR/import.js" "$app/Contents/Resources/"
+# Readability and its test for a page that has an article, and the add-on's
+# import.js, the same file as in the add-on.
+cp "$ir/vendor/Readability/"*.js "$ir/vendor/PBIR/import.js" "$app/Contents/Resources/"
 
 # The app icon: App/AppIcon.icon is an Icon Composer document,
 # compiled as Xcode compiles one, into Assets.car (the

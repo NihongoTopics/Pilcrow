@@ -187,12 +187,13 @@ enum IRPage {
 }
 
 /// Scripts the app has as files in its Resources, where scripts/build-app.sh
-/// copies them: Mozilla Readability (vendor/Readability), and the add-on's
-/// import.js (vendor/PBIR), which makes an article an IR2 document
-/// (DocumentImport) and has the constants and helpers the card page's
-/// script uses too (IRPage.script).
+/// copies them: Mozilla Readability and its test for a page that has an
+/// article (vendor/Readability), and the add-on's import.js (vendor/PBIR),
+/// which makes an article an IR2 document (DocumentImport) and has the
+/// constants and helpers the card page's script uses too (IRPage.script).
 enum BundledScript {
     static let readability = load("Readability.js")
+    static let readerable = load("Readability-readerable.js")
     static let importer = load("import.js")
 
     private static func load(_ name: String) -> String {

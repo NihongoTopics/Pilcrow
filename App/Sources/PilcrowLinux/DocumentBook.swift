@@ -26,6 +26,16 @@ enum DocumentBook {
         }
         """
 
+    /// Scrolls a window that shows a document to one of its paragraphs, which starts a little below the
+    /// top, at once, as a heading chosen in a table of contents is shown. A paragraph no longer in the
+    /// document leaves it where it is (the Mac app's DocumentBook.paragraphScript).
+    static let paragraphScript = """
+        const irShowParagraph = (view, paragraph) => {
+            const block = view.document.querySelector(`[data-ir="${CSS.escape(paragraph)}"]`);
+            if (block) { view.scrollBy(0, block.getBoundingClientRect().top - 24); }
+        };
+        """
+
     /// The Mac's book type, with the serif faces Linux has in their place: Iowan Old Style and Palatino
     /// are Apple's; TeX Gyre Pagella and P052 are Palatino's likes, and Noto Serif CJK JP is Hiragino Mincho's.
     static let bookCSS = """
@@ -92,13 +102,14 @@ enum DocumentBook {
         private(set) var contents: [Heading] = []
         var onContents: ([Heading]) -> Void = { _ in }
         private var shown: (file: URL, modified: Date?)?
+        private var paragraph: String?
         private var address: URL?
         private static let headings = "h1, h2, h3, h4, h5, h6"
 
         init() {
             web.allowsPageScripts(false)
             web.addUserScript(DocumentBook.paperScript)
-            web.addUserScript(DocumentBook.bookScript, atEnd: true)
+            web.addUserScript(DocumentBook.bookScript + DocumentBook.paragraphScript, atEnd: true)
             DocumentBook.links(web) { [weak self] in self?.address }
         }
 
@@ -106,9 +117,16 @@ enum DocumentBook {
             (try? FileManager.default.attributesOfItem(atPath: file.path))?[.modificationDate] as? Date
         }
 
-        func show(_ file: URL) {
+        /// A file that changed is loaded again where it is, keeping the place and the history. A paragraph
+        /// given is shown as it changes, and once the file has loaded.
+        func show(_ file: URL, at paragraph: String? = nil) {
             let modified = Self.modified(file)
-            guard shown?.file != file || shown?.modified != modified else { return }
+            let moved = paragraph != self.paragraph
+            self.paragraph = paragraph
+            guard shown?.file != file || shown?.modified != modified else {
+                if moved { Task { await showParagraph() } }
+                return
+            }
             let again = shown?.file == file
             shown = (file, modified)
             let address = MediaFiles.baseURL.appending(path: file.lastPathComponent)
@@ -117,9 +135,15 @@ enum DocumentBook {
             Task {
                 try? await web.waitForLoad()
                 guard shown?.file == file, shown?.modified == modified else { return }
+                await showParagraph()
                 contents = await readContents()
                 onContents(contents)
             }
+        }
+
+        private func showParagraph() async {
+            guard let paragraph else { return }
+            _ = try? await web.call("irShowParagraph(window, paragraph);", ["paragraph": paragraph])
         }
 
         private func readContents() async -> [Heading] {

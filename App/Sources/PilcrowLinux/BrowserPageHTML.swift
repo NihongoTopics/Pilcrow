@@ -194,7 +194,7 @@ const app = {
         else if (c.id === "text" || c.id === "name") {
           content = (r.mark !== undefined ? `<span class="mark" style="background:${colors[r.mark]}"></span>` :
                      t.kind === "tiers" ? `<span class="mark"></span>` : "") +
-            (r.l > 0 ? `<span class="leech" title="${esc(plural(r.l, "leech", "leeches"))}">⚠</span>` : "") + esc(v);
+            (r.l > 0 ? `<span class="leech" title="${esc(r.lt || plural(r.l, "leech", "leeches"))}">⚠</span>` : "") + esc(v);
         } else content = esc(v);
         const title = c.id === "text" || c.id === "name" || c.whole ? ` title="${esc(v)}"` : "";
         return `<div class="cell${c.numeric ? " num" : ""}${dims.has(i) ? " dimcell" : ""}"${title}>${content}</div>`;

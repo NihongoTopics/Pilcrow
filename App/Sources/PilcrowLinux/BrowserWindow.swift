@@ -113,7 +113,7 @@ final class BrowserWindow {
         // As the collection opens or closes, and as each day begins, for Today and what is due.
         task(id: { model.day }) { await browser.reload() }
         task(id: { browser.listPosition }) { await browser.loadList() }
-        task(id: { browser.contextKey }) { await browser.loadContents() }
+        task(id: { browser.contextDocID }) { await browser.loadContents() }
         task(id: { browser.pageSearchKey }) { await browser.searchPage() }
         onChange(of: { model.inCustomStudy }) { _ in Task { await browser.reload() } }
         // The sidebar always has a row chosen while one is left (BrowserView's onChange of selectedRow).
@@ -168,7 +168,7 @@ final class BrowserWindow {
         let hidden = browser.hiddenSidebarItems
         for option in BrowserModel.SidebarOption.rows where !hidden.contains(option) {
             guard let item = option.item else { continue }
-            entries.append(.row(.init(item: item), browser.name(of: item), Self.icon(item)))
+            entries.append(.row(.init(item: item), browser.name(of: item), icon(of: item)))
         }
         if model.importing > 0 { entries.append(.importing) }
         let collapsed = model.collapsedSidebarSections
@@ -176,7 +176,7 @@ final class BrowserWindow {
             entries.append(.header(.favorites, "Favorites"))
             if !collapsed.contains(.favorites) {
                 for item in browser.favoriteItems {
-                    entries.append(.row(.init(item: item, inFavorites: true), browser.name(of: item), Self.icon(item)))
+                    entries.append(.row(.init(item: item, inFavorites: true), browser.name(of: item), icon(of: item)))
                 }
             }
         }
@@ -184,11 +184,16 @@ final class BrowserWindow {
             entries.append(.header(.dossiers, "Dossiers"))
             if !collapsed.contains(.dossiers) {
                 for dossier in browser.dossiers {
-                    entries.append(.row(.init(item: .dossier(dossier.id)), dossier.name, "folder-symbolic"))
+                    entries.append(.row(.init(item: .dossier(dossier.id)), browser.name(of: dossier), icon(of: .dossier(dossier.id))))
                 }
             }
         }
         return entries
+    }
+
+    /// A row's icon: a Smart Dossier's is the saved search folder (BrowserModel.symbol(of:)'s folder with a gear).
+    private func icon(of item: BrowserModel.SidebarItem) -> String {
+        browser.search(of: item) == nil ? Self.icon(item) : "folder-saved-search-symbolic"
     }
 
     static func icon(_ item: BrowserModel.SidebarItem) -> String {

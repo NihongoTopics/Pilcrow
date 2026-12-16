@@ -8,7 +8,7 @@ import Foundation
 final class App {
     static let shared = App()
     /// The release this is a port of (scripts/build-app.sh's release).
-    static let version = "0.4"
+    static let version = "0.5"
     let application: UnsafeMutablePointer<GtkApplication>
     let collection = CollectionModel()
     private var started = false

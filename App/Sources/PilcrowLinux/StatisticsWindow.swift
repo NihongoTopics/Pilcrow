@@ -61,13 +61,14 @@ final class StatisticsWindowView {
 
     /// Reads the statistics and sends them to the page; nothing while the collection is closed.
     func read() {
-        guard model.deck != nil, let store = model.store else { return }
+        guard model.deck != nil else { return }
         let subject = subject
         Task {
             try? await web.waitForLoad()
             let state: [String: Any]
             do {
-                if let statistics = try await inBackground({ try store.statistics(of: subject) }) {
+                // A Smart Dossier's are of the documents its search finds now (BrowserModel.statistics(of:)).
+                if let statistics = try await model.browser.statistics(of: subject) {
                     if subject != .collection, let name = statistics.name { setTitle("\(name) Statistics") }
                     state = Self.json(statistics)
                 } else {

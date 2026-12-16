@@ -365,7 +365,8 @@ enum DialogPresenter {
         let dossier = browser.dossierToDelete
         once("dossier", dossier != nil) {
             guard let dossier else { return }
-            Alert.show("Are you sure you want to delete the dossier “\(dossier.name)”?", "Its documents stay in your collection.",
+            let kind = dossier.search == nil ? "dossier" : "Smart Dossier"
+            Alert.show("Are you sure you want to delete the \(kind) \(browser.quotedName(of: .dossier(dossier.id)))?", "Its documents stay in your collection.",
                        over: window, choices: [.init(id: "delete", title: "Delete", destructive: true) {
                            browser.delete(dossier: dossier.id)
                        }], cancel: true) { browser.dossierToDelete = nil }

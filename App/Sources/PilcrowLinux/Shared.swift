@@ -8,11 +8,16 @@ import Foundation
 struct BookmarkCommand {
     let review: ReviewModel?
     let browser: BrowserModel?
+    /// In the browser, the cards or paragraph cards selected; or the ones a context menu is for.
+    private let browserCards: [IRBrowserCard]
 
-    /// In the browser, the card its right pane shows, or the paragraph cards selected while several are.
-    private var browserCards: [IRBrowserCard] {
-        guard review == nil, let browser else { return [] }
-        return browser.selectsSeveralParagraphs ? browser.selectedParagraphRows.map(\.card) : browser.card.map { [$0] } ?? []
+    init(review: ReviewModel?, browser: BrowserModel?) {
+        (self.review, self.browser) = (review, browser)
+        browserCards = review == nil ? browser?.selectedCardRows.map(\.card) ?? [] : []
+    }
+
+    init(browser: BrowserModel, cards: [IRBrowserCard]) {
+        (review, self.browser, browserCards) = (nil, browser, cards)
     }
     var applies: Bool { review.map { $0.irCard != nil } ?? !browserCards.isEmpty }
     /// Whether the card has a bookmark; for several, whether all have one.

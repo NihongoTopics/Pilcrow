@@ -3,7 +3,7 @@ import CGtk
 import Foundation
 
 /// The browser's middle column (BrowserView's DocumentPane): the list's header with its Study button,
-/// and its paragraph cards, documents, or authors and the like (as the View menu chooses); Tiers with
+/// and its cards, paragraph cards, documents, or authors and the like (as the View menu chooses); Tiers with
 /// their chart; or a document's page. A web page draws it (BrowserPageHTML) from what this sends it,
 /// and tells this what is clicked, chosen and typed.
 @MainActor
@@ -16,8 +16,10 @@ final class BrowserPage {
     private var shownReveal: BrowserModel.RowToReveal?
     private var kind = Kind.none
 
+    /// What the middle column shows. A list as Cards and as Paragraphs each keep their own columns, as
+    /// the Mac's do (BrowserView's cardColumns and paragraphColumns).
     enum Kind: String {
-        case none, titles, info, paragraphs, page, tiers
+        case none, titles, info, cards, paragraphs, page, tiers
     }
 
     func focus() { gtk_widget_grab_focus(web.widget) }
@@ -47,6 +49,7 @@ final class BrowserPage {
         guard browser.listedPosition.isPlace(of: browser.listPosition) else { return .none }
         if browser.list != nil {
             switch browser.listView {
+            case .cards: return .cards
             case .paragraphs: return .paragraphs
             case .documents: return .titles
             default: return .info
@@ -63,18 +66,23 @@ final class BrowserPage {
             state["error"] = ["title": "Couldn’t Read the Documents", "text": error]
         }
         state["loading"] = browser.pageDocumentID != nil ? browser.pageContents == nil : browser.loading
-        // The header: a document's title, with its subject and classification, or the list's.
+        // The header: a document's title, with its subject and classification, or the list's with what the
+        // page lists under it (SidebarItem.unit), whatever view it is shown in.
         if let id = browser.pageDocumentID {
             if let document = browser.pageDocument {
+                let page = browser.shownDocumentPage ?? .document(id)
                 state["header"] = header(
-                    browser.pageTitle, subtitle: [document.subject, document.classification].compactMap(\.self),
+                    browser.pageTitle,
+                    subtitle: page.document == nil
+                        ? [page.unit.name] : [document.subject, document.classification].compactMap(\.self),
                     leeches: browser.pageLeeches,
                     study: browser.pageContents == nil ? nil : browser.studyTarget(of: browser.shownDocumentPage ?? .document(id)),
                     clickable: true)
             }
         } else if browser.listedPosition.isPlace(of: browser.listPosition), browser.list != nil || browser.tiers != nil {
+            let unit = (browser.listed == .tiers ? .tiers : browser.listedPage ?? .today).unit
             state["header"] = header(
-                browser.listTitle, subtitle: [], leeches: 0,
+                browser.listTitle, subtitle: [unit.name], leeches: 0,
                 study: browser.list != nil ? browser.studyTarget(of: browser.listedPage ?? .today) : nil, clickable: false)
         }
         state["table"] = table(kind)
@@ -133,15 +141,17 @@ final class BrowserPage {
                 "sort": Self.sort(browser.infoSort, BrowserModel.InfoRow.sortColumns),
                 "rows": browser.infoRows.map { ["id": $0.id, "c": [$0.name]] },
             ]
-        case .paragraphs, .page:
-            let rows = kind == .page ? browser.pageRows : browser.paragraphRows
+        case .cards, .paragraphs, .page:
+            let rows = kind == .page ? browser.pageRows : browser.cardRows
             let key = kind == .page ? "page \(browser.pageDocumentID ?? "") \(browser.pageTableID)"
-                : "paragraphs \(browser.listed?.storageKey ?? "") \(browser.paragraphTableID)"
+                : "\(kind.rawValue) \(browser.listed?.storageKey ?? "") \(browser.cardTableID)"
+            let cards = kind == .cards
             return [
                 "kind": kind.rawValue, "key": key, "multiple": true,
-                "columns": Self.paragraphColumns, "shown": shown ?? ["bookmark", "paragraphNumber", "text"],
-                "sort": Self.sort(kind == .page ? browser.pageSort : browser.paragraphSort, BrowserModel.ParagraphRow.sortColumns),
-                "rows": rows.map(Self.paragraphRow),
+                "columns": cards ? Self.cardColumns : Self.paragraphColumns,
+                "shown": shown ?? (cards ? ["bookmark", "paragraphNumber", "text", "kind", "due"] : ["bookmark", "paragraphNumber", "text"]),
+                "sort": Self.sort(rows.sort, BrowserModel.CardRow.sortColumns),
+                "rows": rows.rows.map { Self.cardRow($0, card: cards) },
             ]
         case .tiers:
             let schedule = browser.tierSchedule
@@ -203,25 +213,30 @@ final class BrowserPage {
         column("created", "Date Created", width: 160),
     ]
 
+    /// As Cards: the paragraph cards' columns, with Kind after Text (BrowserView's cardTable).
+    private static let cardColumns: [[String: Any]] = Array(paragraphColumns.prefix(3))
+        + [column("kind", "Kind", width: 120)] + paragraphColumns.dropFirst(3)
+
     private static func titleRow(_ row: BrowserModel.TitleRow) -> [String: Any] {
         ["id": row.id, "c": [row.text] + BrowserModel.TitleRow.columns.map { $0.text(row) }, "l": row.leeches]
     }
 
-    private static func paragraphRow(_ row: BrowserModel.ParagraphRow) -> [String: Any] {
+    /// A row of cards or paragraph cards. As Cards the leeches' mark is on a card that is a leech itself
+    /// (BrowserView's LeechMark(ofCard:)), and Kind is after Text.
+    private static func cardRow(_ row: BrowserModel.CardRow, card: Bool) -> [String: Any] {
         let bookmark = switch row.bookmark {
         case .itself: "itself"
         case .madeCard: "madeCard"
         default: ""
         }
-        return [
-            "id": row.id, "l": row.leeches, "dim": row.card.isBuried,
-            "c": [
-                bookmark, row.number?.formatted() ?? "", row.text,
-                row.card.due?.formatted(date: .abbreviated, time: .omitted) ?? "",
-                row.lastStudied?.formatted(date: .abbreviated, time: .shortened) ?? "",
-                row.created.formatted(date: .abbreviated, time: .shortened),
-            ],
+        let cells = [bookmark, row.number?.formatted() ?? "", row.text] + (card ? [row.kind] : []) + [
+            row.card.due?.formatted(date: .abbreviated, time: .omitted) ?? "",
+            row.lastStudied?.formatted(date: .abbreviated, time: .shortened) ?? "",
+            row.created.formatted(date: .abbreviated, time: .shortened),
         ]
+        var cellsRow: [String: Any] = ["id": row.id, "l": card ? (row.leeches > 0 ? 1 : 0) : row.leeches, "dim": row.card.isBuried, "c": cells]
+        if card { cellsRow["lt"] = "Leech" }
+        return cellsRow
     }
 
     /// The column the rows are sorted by first, and which way; none for an order no column header made.
@@ -236,8 +251,8 @@ final class BrowserPage {
         case .none: return []
         case .titles, .tiers: return Array(browser.titleSelection)
         case .info: return browser.infoSelection.map { [$0] } ?? []
-        case .paragraphs: return Array(browser.listParagraphSelection)
-        case .page: return Array(browser.pageParagraphSelection)
+        case .cards, .paragraphs: return Array(browser.listCardSelection)
+        case .page: return Array(browser.pageSelection)
         }
     }
 
@@ -291,7 +306,7 @@ final class BrowserPage {
         case "back":
             if !browser.path.isEmpty { browser.path.removeLast() }
         case "title":
-            browser.pageParagraphSelection = []
+            browser.pageSelection = []
         case "focus":
             // The page's focus can be reported after another window (a study window the page's Study
             // button opened) has become the active one; it is the browser's only while its window is.
@@ -306,27 +321,27 @@ final class BrowserPage {
         case .none: break
         case .titles, .tiers: browser.titleSelection = Set(ids)
         case .info: if let id = ids.first { browser.infoSelection = id }
-        case .paragraphs: browser.listParagraphSelection = Set(ids)
-        case .page: browser.pageParagraphSelection = Set(ids)
+        case .cards, .paragraphs: browser.listCardSelection = Set(ids)
+        case .page: browser.pageSelection = Set(ids)
         }
         // The page keeps what the model chose, which may be less than was clicked.
         shownSelection = ""
         sendSelection()
     }
 
-    /// Double-click or Return: a document opens its page; an author or the like, its list; a paragraph
-    /// card is studied (BrowserView's primary actions).
+    /// Double-click or Return: a document opens its page; an author or the like, its list; a card or a
+    /// paragraph card is studied (BrowserView's primary actions).
     private func primary(_ ids: [String]) {
         switch kind {
         case .titles, .tiers:
             if let id = browser.listDocuments.map(\.id).first(where: ids.contains) { browser.open(documentID: id) }
         case .info:
             if let name = ids.first, let field = browser.listView.field { browser.open(.info(field, name)) }
-        case .paragraphs, .page:
-            let rows = (kind == .page ? browser.pageRows : browser.paragraphRows).filter { ids.contains($0.id) }
+        case .cards, .paragraphs, .page:
+            let rows = (kind == .page ? browser.pageRows : browser.cardRows).chosen(Set(ids))
             guard rows.count == 1, rows[0].isStudiable else { return }
             let row = rows[0]
-            Task { if let source = await browser.studySource(paragraph: row) { Commands.study(source) } }
+            Task { if let source = await browser.studySource(row) { Commands.study(source) } }
         case .none:
             break
         }
@@ -340,8 +355,8 @@ final class BrowserPage {
         case .info:
             guard let field = browser.listView.field else { return }
             menu = ContextMenu.forInfo(browser.infoRows.map(\.name).filter(ids.contains).map { .info(field, $0) })
-        case .paragraphs, .page:
-            menu = ContextMenu.forParagraphs((kind == .page ? browser.pageRows : browser.paragraphRows).filter { ids.contains($0.id) })
+        case .cards, .paragraphs, .page:
+            menu = ContextMenu.forCards((kind == .page ? browser.pageRows : browser.cardRows).chosen(Set(ids)))
         case .none:
             menu = nil
         }
@@ -369,13 +384,13 @@ final class BrowserPage {
                 browser.infoSort = sort
                 browser.sortRows()
             }
-        case .paragraphs:
-            if let sort = resorted(browser.paragraphSort, BrowserModel.ParagraphRow.sortColumns) {
-                browser.paragraphSort = sort
-                browser.paragraphSortChanged()
+        case .cards, .paragraphs:
+            if let sort = resorted(browser.cardSort, BrowserModel.CardRow.sortColumns) {
+                browser.cardSort = sort
+                browser.cardSortChanged()
             }
         case .page:
-            if let sort = resorted(browser.pageSort, BrowserModel.ParagraphRow.sortColumns) {
+            if let sort = resorted(browser.pageSort, BrowserModel.CardRow.sortColumns) {
                 browser.pageSort = sort
                 browser.pageSortChanged()
             }

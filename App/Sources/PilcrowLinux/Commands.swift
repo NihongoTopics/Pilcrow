@@ -25,11 +25,12 @@ enum Commands {
         actions.add("new-dossier", ["<Control>n"], enabled: { browser?.showsDossiers == true }) { browser?.newDossier() }
         actions.add("new-dossier-from-selection", ["<Shift><Control>n"],
                     enabled: { !selected.isEmpty && browser?.showsDossiers == true }) { browser?.newDossier(with: selected.map(\.id)) }
-        actions.add("add-to-dossier", enabled: { !selected.isEmpty && browser?.dossiers.isEmpty == false }) { id in
+        actions.add("add-to-dossier", enabled: { !selected.isEmpty && browser?.dossiersToAddTo.isEmpty == false }) { id in
             browser?.add(selected.map(\.id), to: id)
         }
-        actions.add("rename-dossier", enabled: { browser?.listedDossier != nil }) {
-            if let dossier = browser?.listedDossier { browser?.startRenaming(dossier.id) }
+        // Not a Smart Dossier, whose name is its search's (BrowserModel.dossierToRename).
+        actions.add("rename-dossier", enabled: { browser?.dossierToRename != nil }) {
+            if let dossier = browser?.dossierToRename { browser?.startRenaming(dossier.id) }
         }
         actions.add("delete-dossier", enabled: { browser?.listedDossier != nil }) { browser?.dossierToDelete = browser?.listedDossier }
         actions.add("import-document", enabled: { model.deck != nil }) {
@@ -62,8 +63,12 @@ enum Commands {
                 StatisticsWindow.show(subject, title: browser.name(of: item))
             }
         }
-        actions.add("toggle-favorite", enabled: { browser?.shownPage != nil && browser?.showsFavorites == true }) {
+        actions.add("toggle-favorite", enabled: { browser?.canToggleFavorite(browser?.shownPage) == true }) {
             if let page = browser?.shownPage { browser?.toggleFavorites([page]) }
+        }
+        // For the search's page shown, below Add to Favorites, as the More menu has it.
+        actions.add("save-smart-dossier", enabled: { browser?.canSaveAsSmartDossier(browser?.shownPage) == true }) {
+            if let page = browser?.shownPage { browser?.saveAsSmartDossier(page) }
         }
         // On a search's page, for the search (BrowserModel.getInfo()).
         actions.add("get-info", enabled: { review.map { $0.irCard != nil } ?? (browser?.canGetInfo == true) }) {
@@ -96,6 +101,10 @@ enum Commands {
         actions.add("postpone", enabled: { browser?.canPostpone(selected) == true }) { browser?.documentsToPostpone = selected }
         actions.add("unbury", enabled: { browser?.canUnbury(selected) == true }) {
             if let browser { let documents = selected; Task { await browser.unbury(documents) } }
+        }
+        // For completely new documents, read elsewhere: after the commands for when to read them.
+        actions.add("mark-as-read", enabled: { browser?.canMarkAsRead(selected) == true }) {
+            if let browser { let documents = selected; Task { await browser.markAsRead(documents) } }
         }
         actions.add("remove-from-dossier", enabled: { browser?.canRemove(selected) == true }) {
             if let browser { let documents = selected; Task { await browser.remove(documents) } }
@@ -144,7 +153,7 @@ enum Commands {
         }
         actions.add("study-paragraph", enabled: { studiedRow?.isStudiable == true }) {
             guard let browser, let row = studiedRow else { return }
-            Task { if let source = await browser.studySource(paragraph: row) { study(source) } }
+            Task { if let source = await browser.studySource(row) { study(source) } }
         }
         actions.add("infinite-review", state: { model.infiniteReview }) { model.infiniteReview.toggle() }
         actions.add("flip", ["<Control>Return"], enabled: { review?.phase == .question }) {
@@ -186,8 +195,8 @@ enum Commands {
         BookmarkCommand(review: review, browser: browser)
     }
 
-    private static var studiedRow: BrowserModel.ParagraphRow? {
-        let rows = browser?.selectedParagraphRows ?? []
+    private static var studiedRow: BrowserModel.CardRow? {
+        let rows = browser?.selectedCardRows ?? []
         return rows.count == 1 ? rows.first : nil
     }
 
@@ -202,8 +211,8 @@ enum Commands {
 
     private static var shownMenuBar = ""
 
-    /// The menu bar, rebuilt when a label in it changes (Hide Preview, Remove Bookmark, a dossier's
-    /// name), as SwiftUI's menus follow the state they read.
+    /// The menu bar, rebuilt when a label in it changes (Hide Preview, Remove Bookmark, Study Card, a
+    /// dossier's name), as SwiftUI's menus follow the state they read.
     private static func updateMenuBar() {
         observe {
             let labels = labelSignature
@@ -222,8 +231,9 @@ enum Commands {
             FavoriteCommand.title(browser, browser?.shownPage.map { [$0] } ?? []),
             postponeTitle(selected),
             browser?.studiesDocument == true ? "doc" : "list",
+            browser?.listsCards == true ? "card" : "paragraph",
             model.studying ? "studying" : "",
-            (browser?.dossiers ?? BrowserWindow.shared.browser.dossiers).map { "\($0.id)=\($0.name)" }.joined(separator: "\u{1}"),
+            BrowserWindow.shared.browser.dossiersToAddTo.map { "\($0.id)=\($0.name)" }.joined(separator: "\u{1}"),
         ].joined(separator: "\u{0}")
     }
 
@@ -237,7 +247,7 @@ enum Commands {
                 file.item("New Dossier", "new-dossier")
                 file.item("New Dossier from Selection", "new-dossier-from-selection")
                 file.submenu("Add to Dossier") { menu in
-                    for dossier in BrowserWindow.shared.browser.dossiers {
+                    for dossier in BrowserWindow.shared.browser.dossiersToAddTo {
                         menu.item(dossier.name, "add-to-dossier::\(dossier.id)")
                     }
                 }
@@ -257,6 +267,7 @@ enum Commands {
                 file.item("Show Statistics", "show-statistics")
                 file.item("Show List Statistics", "show-list-statistics")
                 file.item(FavoriteCommand.title(browser, browser?.shownPage.map { [$0] } ?? []), "toggle-favorite")
+                file.item("Save as a Smart Dossier", "save-smart-dossier")
                 file.item("Get Info", "get-info")
                 file.item("Make Missing Paragraph Cards", "make-missing-cards")
                 file.divider()
@@ -267,6 +278,7 @@ enum Commands {
                 file.item("Set Reminder…", "set-reminder")
                 file.item(postponeTitle(selected), "postpone")
                 file.item("Unbury Cards", "unbury")
+                file.item("Mark as Read", "mark-as-read")
                 file.divider()
                 file.item("Remove from Dossier", "remove-from-dossier")
                 file.item("Delete from Collection", "delete-documents")
@@ -298,7 +310,7 @@ enum Commands {
                 study.submenu(browser?.studiesDocument == true ? "Study Document" : "Study List") { menu in
                     for choice in BrowserModel.StudyChoice.allCases { menu.item(choice.title, "study-list::\(choice)") }
                 }
-                study.item("Study Paragraph", "study-paragraph")
+                study.item(browser?.listsCards == true ? "Study Card" : "Study Paragraph", "study-paragraph")
                 study.divider()
                 study.item("Infinite Review", "infinite-review")
                 study.divider()

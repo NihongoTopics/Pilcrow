@@ -77,12 +77,18 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
       <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>bib</string></array></dict>
     </dict>
   </array>
-  <!-- A document dragged from the browser's Titles to a dossier (DocumentDrag). -->
+  <!-- What is dragged in the browser: the page a row opens, to Favorites or a dossier (PageDrag), and a
+       dossier's among the dossiers (DossierDrag). -->
   <key>UTExportedTypeDeclarations</key>
   <array>
     <dict>
-      <key>UTTypeIdentifier</key><string>local.ankimac.ir.document</string>
-      <key>UTTypeDescription</key><string>Pilcrow Document</string>
+      <key>UTTypeIdentifier</key><string>local.ankimac.ir.dossier</string>
+      <key>UTTypeDescription</key><string>Pilcrow Dossier</string>
+      <key>UTTypeConformsTo</key><array><string>public.data</string></array>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key><string>local.ankimac.ir.page</string>
+      <key>UTTypeDescription</key><string>Pilcrow Page</string>
       <key>UTTypeConformsTo</key><array><string>public.data</string></array>
     </dict>
   </array>

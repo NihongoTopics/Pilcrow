@@ -1223,8 +1223,8 @@ final class BrowserModel {
     /// Puts dossiers dragged in the sidebar where they were dropped, as Reminders' lists are dragged
     /// "into any order you like" (Sidebars: people decide "in what order they appear"). The order is
     /// the dossiers' own, so it goes with them to Anki and the other Mac.
-    func moveDossiers(from offsets: IndexSet, to destination: Int) {
-        dossiers.move(fromOffsets: offsets, toOffset: destination)
+    func moveDossiers(_ ids: [String], to offset: Int) {
+        dossiers.move(fromOffsets: IndexSet(dossiers.indices.filter { ids.contains(dossiers[$0].id) }), toOffset: offset)
         saveDossiers()
     }
 
@@ -1380,9 +1380,17 @@ final class BrowserModel {
 
     /// Puts favorites dragged in the sidebar where they were dropped, as dossiers are (moveDossiers).
     func moveFavorites(from offsets: IndexSet, to destination: Int) {
-        var shown = favoriteItems.compactMap(\.favorite)
-        shown.move(fromOffsets: offsets, toOffset: destination)
-        favorites = shown + favorites.filter { !shown.contains($0) }
+        let shown = favoriteItems.compactMap(\.favorite)
+        putInFavorites(offsets.map { shown[$0] }, at: destination)
+    }
+
+    /// Puts pages dropped on Favorites there, before the favorite at the offset among those shown; one that
+    /// is a favorite already moves there. Favorites not shown, whose author or the like no document has,
+    /// go after the others.
+    func putInFavorites(_ pages: [IRFavorite], at offset: Int) {
+        let shown = favoriteItems.compactMap(\.favorite), others = { (favorite: IRFavorite) in !pages.contains(favorite) }
+        favorites = shown[..<offset].filter(others) + pages + shown[offset...].filter(others)
+            + favorites.filter { others($0) && !shown.contains($0) }
         saveFavorites()
     }
 

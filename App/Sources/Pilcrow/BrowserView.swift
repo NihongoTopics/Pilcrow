@@ -66,17 +66,37 @@ struct BrowserView: View {
                 // with disclosure controls if your app has a lot of content"; Section's isExpanded).
                 // Favorites, above Dossiers, as Mail's Favorites is above its mailboxes: dossiers, documents,
                 // and authors, subjects, classifications, websites and types, each with its symbol
-                // (SidebarItem.symbol), dragged into any order, as the dossiers are. None, no section.
-                if shows(.favorites), !browser.favoriteItems.isEmpty {
+                // (SidebarItem.symbol), dragged into any order, as the dossiers are. Any page that can be a
+                // favorite can be dropped between them (PageDrag), or on the heading, which puts it first. With
+                // none, a row says so and takes the first: a section without rows takes no drop.
+                if shows(.favorites) {
                     Section("Favorites", isExpanded: expanded(.favorites)) {
                         ForEach(browser.favoriteItems, id: \.self, content: favoriteRow)
                             .onMove(perform: browser.moveFavorites)
+                            .dropDestination(for: PageDrag.self) { pages, offset in
+                                browser.putInFavorites(pages.map(\.page), at: offset)
+                            }
+                        if browser.favoriteItems.isEmpty {
+                            Text("Drag items here")
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(.rect)
+                                .selectionDisabled()
+                                .dropDestination(for: PageDrag.self, isEnabled: true) { pages, _ in
+                                    browser.putInFavorites(pages.map(\.page), at: 0)
+                                }
+                                .dropConfiguration { _ in DropConfiguration(operation: .copy) }
+                        }
                     }
                 }
                 if shows(.dossiers) {
                     Section(isExpanded: expanded(.dossiers)) {
                         ForEach(browser.dossiers, content: dossierRow)
-                            .onMove(perform: browser.moveDossiers)
+                            // Not onMove: a row it moves can't be dropped in another section (macOS 27, a bare
+                            // SwiftUI app), and a dossier can be dropped in Favorites.
+                            .dropDestination(for: DossierDrag.self) { dossiers, offset in
+                                browser.moveDossiers(dossiers.map(\.id), to: offset)
+                            }
                     } header: {
                         // A + button that makes a dossier with its name ready to type, as
                         // Notes' New Folder makes a folder in its sidebar.
@@ -349,7 +369,8 @@ struct BrowserView: View {
         .takesDocuments(into: dossierID, browser)
     }
 
-    /// A dossier, which takes titles dropped on it from a list's documents (as
+    /// A dossier, dragged into any order among the dossiers, or to Favorites (PageDrag); it takes titles
+    /// dropped on it from a list's documents (as
     /// Music's playlists take songs); just made or being renamed, a field with its name selected.
     /// With a folder, as a folder of one's own has in Finder's sidebar, and as New Dossier has. A Smart
     /// Dossier has a gear on its folder, and takes no titles, as its search finds its documents.
@@ -371,6 +392,7 @@ struct BrowserView: View {
             },
             .init(item: item))
         .takesDocuments(into: dossier.search == nil ? dossier.id : nil, browser)
+        .draggable(PageDrag(page: .dossier(dossier.id)))
     }
 
     static let windowID = "browser"
@@ -384,8 +406,8 @@ private extension View {
     /// refuses a drop without a configuration; the older dropDestination(for:action:isTargeted:) is
     /// deprecated. Another row (no dossier, or a Smart Dossier) takes none.
     func takesDocuments(into dossierID: String?, _ browser: BrowserModel) -> some View {
-        dropDestination(for: DocumentDrag.self, isEnabled: dossierID != nil) { documents, _ in
-            if let dossierID { browser.add(documents.map(\.id), to: dossierID) }
+        dropDestination(for: PageDrag.self, isEnabled: dossierID != nil) { pages, _ in
+            if let dossierID { browser.add(pages.compactMap(\.document), to: dossierID) }
         }
         .dropConfiguration { _ in DropConfiguration(operation: .copy) }
     }
@@ -998,18 +1020,36 @@ private struct SearchInfoSheet: View {
     }
 }
 
-/// A document dragged from a list's documents to a dossier in the sidebar.
-struct DocumentDrag: Codable, Transferable {
+/// What a row dragged stands for: the page it opens, whatever view its list is shown in. A title's is its
+/// document's page, an author's or the like the list of their documents, and a dossier's in the sidebar its
+/// list. Favorites takes any, and a dossier takes a document. A card's row opens no page, as double-clicking
+/// it studies it, so it can't be dragged.
+struct PageDrag: Codable, Transferable {
+    let page: IRFavorite
+
+    var document: String? { if case .document(let id) = page { id } else { nil } }
+    var dossier: String? { if case .dossier(let id) = page { id } else { nil } }
+
+    static var transferRepresentation: some TransferRepresentation {
+        CodableRepresentation(contentType: .pilcrowPage)
+        ProxyRepresentation { DossierDrag(id: $0.dossier ?? "") }
+            .exportingCondition { $0.dossier != nil }
+    }
+}
+
+/// A dossier's page, as the dossiers in the sidebar take it: no other page can be put among them.
+struct DossierDrag: Codable, Transferable {
     let id: String
 
     static var transferRepresentation: some TransferRepresentation {
-        CodableRepresentation(contentType: .pilcrowDocument)
+        CodableRepresentation(contentType: .pilcrowDossier)
     }
 }
 
 extension UTType {
-    /// Pilcrow's own type for a dragged document, declared in its Info.plist (build-app.sh).
-    static let pilcrowDocument = UTType(exportedAs: "local.ankimac.ir.document")
+    /// Pilcrow's own types for a dragged page, declared in its Info.plist (build-app.sh).
+    static let pilcrowPage = UTType(exportedAs: "local.ankimac.ir.page")
+    static let pilcrowDossier = UTType(exportedAs: "local.ankimac.ir.dossier")
 }
 
 /// The page shown: the list chosen in the sidebar, with its title, and under it its cards, its
@@ -1261,15 +1301,22 @@ private struct DocumentPane: View {
     /// begin with, and the right pane shows its documents, as Music shows the chosen artist's songs.
     /// Double-clicking one, or Return, opens its page over the list, as a title opens its document's:
     /// its list as its row in Favorites shows it, as Finder opens a folder from a list in its own view.
-    /// Control-clicking one, or one of several selected, has Add to Favorites for them (FavoriteButton).
+    /// Control-clicking one, or one of several selected, has Add to Favorites for them (FavoriteButton), and
+    /// they can be dragged there.
     private func infoTable(_ field: IRInfoField, _ list: BrowserList) -> some View {
-        Table(list.infoRows, selection: Bindable(list).infoSelection, sortOrder: Bindable(list).infoSort) {
+        Table(
+            of: BrowserModel.InfoRow.self, selection: Bindable(list).infoSelection, sortOrder: Bindable(list).infoSort
+        ) {
             TableColumn("Name", value: \.name, comparator: .localizedStandard) { row in
                 Text(row.name)
                     .lineLimit(1)
                     .movesFocus(focus)
             }
             .customizationID("name")
+        } rows: {
+            ForEach(list.infoRows) { row in
+                TableRow(row).draggable(PageDrag(page: .info(field, row.name)))
+            }
         }
         .focused(focus)
         // Add to Favorites, for the one Control-clicked or those selected, in the list's order.
@@ -1283,10 +1330,10 @@ private struct DocumentPane: View {
         }
     }
 
-    /// Documents' rows, which can be dragged to a dossier.
+    /// Documents' rows, which can be dragged to a dossier and to Favorites.
     private func titleRows(_ rows: [BrowserModel.TitleRow]) -> some TableRowContent<BrowserModel.TitleRow> {
         ForEach(rows) { row in
-            TableRow(row).draggable(DocumentDrag(id: row.document.id))
+            TableRow(row).draggable(PageDrag(page: .document(row.document.id)))
         }
     }
 

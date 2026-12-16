@@ -12,12 +12,8 @@ struct PilcrowApp: App {
         // (The menu bar).
         Window("Browser", id: BrowserView.windowID) {
             BrowserView(model: model)
-                // At least 1300 points wide, so the sidebar and the preview at their widest (220 and
-                // 460 points) and the list all fit. When the preview is dragged wider than a narrower window has
-                // room for, AppKit stops the app while it updates the window's constraints (macOS 27;
-                // a bare split view with an inspector does the same at 800 points, and not at 1300,
-                // tried 2026-12-13).
-                .frame(minWidth: 1300, minHeight: 500)
+                // Its least width is its columns' (BrowserView).
+                .frame(minHeight: 500)
                 .task { await model.openAtLaunch() }
                 .modifier(DayWhenActive(model: model))
         }
@@ -265,13 +261,6 @@ private struct MenuCommands: Commands {
             Divider()
         }
         CommandGroup(after: .sidebar) {
-            // Under Show/Hide Sidebar, as in Finder's View menu, with its name and shortcut, for the
-            // browser's right pane; named for what choosing it does, as Show/Hide Sidebar is.
-            Button(browser?.showsPreview == false ? "Show Preview" : "Hide Preview") {
-                browser?.showsPreview.toggle()
-            }
-            .keyboardShortcut("p", modifiers: [.command, .shift])
-            .disabled(browser == nil)
             Divider()
             sourceTextToggle(review)
         }

@@ -9,10 +9,10 @@ import WebKit
 /// the selected card's preview above the paragraph card's cards, or with no
 /// card selected, the list's documents. Double-clicking a title opens its
 /// document's page over the list, with a back button in the toolbar.
-/// It is a split view, as the Human Interface Guidelines describe (Split
-/// views, Sidebars), with the preview as its inspector, as Finder has its
-/// preview pane: each pane keeps its selection highlighted, and selecting in
-/// one fills the next. View ▸ Hide Sidebar and Hide Preview hide either side.
+/// It is a split view of three columns, as the Human Interface Guidelines describe (Split
+/// views, Sidebars) and as Mail's window is: each column keeps its selection highlighted, and
+/// selecting in one fills the next. View ▸ Hide Sidebar hides the first. The preview, the last,
+/// is always there: it is the document itself, not details about it, which an inspector is for.
 struct BrowserView: View {
     let model: CollectionModel
     @Bindable private var browser: BrowserModel
@@ -143,24 +143,30 @@ struct BrowserView: View {
             // hidden (Toolbars: the leading edge's items are always available);
             // with Finder's 118 points the button went into the overflow menu.
             .navigationSplitViewColumnWidth(ideal: 200, max: 220)
-        } detail: {
+        } content: {
             DocumentPane(browser: browser, focus: $focus, study: study, toolbar: BrowserToolbar(model: model, browser: browser))
-        }
-        // On the split view, not on each page: the field stays, with the keyboard in it, as typing opens a
-        // search's page. On a page, each page pushed brings a field of its own, and the keys typed after the
-        // first go nowhere; on the middle column's navigation stack, the toolbar has no field (macOS 27).
-        .modifier(Search(browser: browser))
-        .modifier(Preview(browser: browser, focus: $focus))
-        // The keyboard leaves the cards as the preview they are in is hidden.
-        .onChange(of: browser.showsPreview) {
-            if !browser.showsPreview, focus == .cards { focus = .list }
+                // Room for the titles and the columns shown to begin with. The preview has the rest,
+                // as the message has in Mail, and takes what a wider window adds.
+                .navigationSplitViewColumnWidth(min: 400, ideal: 620)
+        } detail: {
+            CardPane(browser: browser, focus: $focus)
+                // On this column, at whose end of the toolbar the field is, and not on each page of the
+                // middle one: the field stays, with the keyboard in it, as typing opens a search's page.
+                // On a page, each page pushed brings a field of its own, and the keys typed after the first
+                // go nowhere; on the middle column's navigation stack, the toolbar has no field; and on the
+                // split view, AppKit stops the app as it reopens the window with its last state, if the
+                // toolbar can be customized (macOS 27, a bare split view too).
+                .modifier(Search(browser: browser))
+                // No narrower than Finder's preview pane (its split view item's minimum thickness). After
+                // the search field: the split view takes no width from inside it.
+                .navigationSplitViewColumnWidth(min: 240, ideal: 580)
         }
         // Tab and Shift-Tab go through the lists in reading order, the middle
         // column's and then the cards, not in AppKit's key view loop, which
         // orders views by where they start.
         .onKeyPress(keys: [.tab, Self.backTab]) { press in
-            // The cards list is there only while a paragraph card is selected and the preview shown.
-            let order = browser.paragraph == nil || !browser.showsPreview ? Self.order.filter { $0 != .cards } : Self.order
+            // The cards list is there only while a paragraph card is selected.
+            let order = browser.paragraph == nil ? Self.order.filter { $0 != .cards } : Self.order
             guard let current = focus, let index = order.firstIndex(of: current) else { return .ignored }
             let back = press.key == Self.backTab || press.modifiers.contains(.shift)
             focus = order[(index + (back ? order.count - 1 : 1)) % order.count]
@@ -451,34 +457,6 @@ private extension View {
     }
 }
 
-/// The preview, an inspector, as Finder's preview pane is (its split view item is made
-/// with inspectorWithViewController:), which View ▸ Hide Preview hides and Show Preview
-/// shows again, and which hides as its divider is dragged to the edge. On the split
-/// view, outside the middle column's navigation stack, so a page pushed onto the stack
-/// has the preview too. It declares no toolbar items: a view in the inspector that
-/// has toolbar items gives the toolbar a section of its own over the preview, parted
-/// at its divider (macOS 27), and the browser's toolbar is one section over the middle
-/// column and the preview, as Finder's is over its files and its preview pane (BrowserToolbar).
-private struct Preview: ViewModifier {
-    @Bindable var browser: BrowserModel
-    var focus: FocusState<BrowserView.Pane?>.Binding
-
-    func body(content: Content) -> some View {
-        content.inspector(isPresented: $browser.showsPreview) {
-            CardPane(browser: browser, focus: focus)
-                // 460 points to begin with, its widest, and no narrower than 240,
-                // as Finder's preview pane (its split view item's minimum
-                // thickness). Finder's widest is 480, but SwiftUI counts an
-                // inspector's width twice in the window's least width, and at
-                // 480 the window's 1300 points have no room for the sidebar at
-                // its widest: on a document's page, AppKit stops the app. The
-                // middle column, like Finder's file list, has no width of its
-                // own and takes the rest.
-                .inspectorColumnWidth(min: 240, ideal: 460, max: 460)
-        }
-    }
-}
-
 /// The toolbar can be customized, as in Apple's Mac apps (Toolbars;
 /// toolbar(id:content:)): Control-click it, or View ▸ Customize Toolbar…
 /// Every item is a menu bar command, dimmed when its menu item is
@@ -486,12 +464,11 @@ private struct Preview: ViewModifier {
 /// the same kind of command (New Folder, Delete). The toolbar has two
 /// sections, parted at the sidebar's divider: the sidebar's, with only the
 /// sidebar button (New Dossier is the + in the Dossiers heading, beside the
-/// rows it adds to), and one over the middle column and the preview together,
-/// as Finder's is over its files and its preview pane (Preview). There, what
+/// rows it adds to), and one over the middle column and the preview together. There, what
 /// makes documents comes first, as Mail's New Message does; then, after a
-/// space, Get Info, More and Preview, and at the trailing edge the search field (Search). How the list is
+/// space, Get Info and More, and at the trailing edge the search field (Search). How the list is
 /// shown is chosen in the View menu alone (as Paragraphs … as Websites), as
-/// Music's playlists' views are. Preview, Add to Favorites, Bookmark Card, Make Missing
+/// Music's playlists' views are. Add to Favorites, Bookmark Card, Make Missing
 /// Paragraph Cards and Delete from Collection are for people who add them
 /// (defaultCustomization(_:options:)). Studying isn't in the toolbar: each
 /// list's and document's page has its Study button under its title, and the
@@ -521,7 +498,6 @@ private struct BrowserToolbar: ViewModifier {
         getInfo
         more
         favorite
-        preview
     }
 
     /// File ▸ Get Info, with the info symbol: for the search shown, or else the documents selected.
@@ -539,18 +515,6 @@ private struct BrowserToolbar: ViewModifier {
             let page = browser.shownPage
             FavoriteButton(browser: browser, items: page.map { [$0] } ?? [], inToolbar: true)
                 .disabled(!browser.canToggleFavorite(page))
-        }
-        .defaultCustomization(.hidden)
-    }
-
-    /// View ▸ Show/Hide Preview as Finder's Preview item, with its name and
-    /// symbol, for people who add it, as Finder has it: at the trailing edge,
-    /// over the preview, and there while the preview is hidden, as the sidebar
-    /// button is at the leading edge.
-    private var preview: some CustomizableToolbarContent {
-        ToolbarItem(id: "preview") {
-            Button("Preview", systemImage: "sidebar.trailing") { browser.showsPreview.toggle() }
-                .help(browser.showsPreview ? "Hide Preview" : "Show Preview")
         }
         .defaultCustomization(.hidden)
     }
@@ -1781,9 +1745,16 @@ private struct HeaderPicture: View {
     private static let foot: CGFloat = 24
 
     var body: some View {
-        GeometryReader { layers(in: $0.size) }
-            .ignoresSafeArea(edges: .top)
-            .accessibilityHidden(true)
+        GeometryReader { header in
+            // In a scroll view, though it never scrolls, as the toolbar's background is a scroll view's
+            // edge effect: so the picture has it whatever is beside it. Without, the toolbar loses its
+            // background once the preview shows another web page (macOS 27, a bare split view too).
+            ScrollView { layers(in: header.size) }
+                .scrollDisabled(true)
+                .scrollEdgeEffectStyle(.hard, for: .top)
+        }
+        .ignoresSafeArea(edges: .top)
+        .accessibilityHidden(true)
     }
 
     private func layers(in size: CGSize) -> some View {
@@ -1946,10 +1917,7 @@ private struct CardPane: View {
         } else if browser.list != nil || browser.tiers != nil {
             ContentUnavailableView("No Documents", systemImage: "text.document")
         } else {
-            // While the first list is read: a view with nothing in it, so the
-            // pane keeps its width (inspectorColumnWidth), which
-            // with no view at all is set on nothing, and the pane grew past
-            // its widest.
+            // While the first list is read.
             Color.clear
         }
     }

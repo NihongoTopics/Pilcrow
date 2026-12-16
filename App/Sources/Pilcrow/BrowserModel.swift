@@ -130,8 +130,8 @@ final class BrowserModel {
     }
     var cardID: Int64?
 
-    /// Whether the window has the right pane, the preview (View ▸ Show Preview and Hide Preview),
-    /// kept from one launch to the next, as Finder keeps whether it shows its preview pane.
+    /// Whether the Linux version's window has the right pane, the preview, kept from one launch to
+    /// the next. On the Mac it is a column of the window's split view, and always there.
     var showsPreview = UserDefaults.standard.object(forKey: "showsPreview") as? Bool ?? true {
         didSet { UserDefaults.standard.set(showsPreview, forKey: "showsPreview") }
     }

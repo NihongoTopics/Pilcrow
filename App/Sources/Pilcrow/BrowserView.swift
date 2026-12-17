@@ -1125,11 +1125,14 @@ private struct DocumentPane: View {
     /// changes the rows, not the views. A document's page shows at once what it has, as the Human
     /// Interface Guidelines ask (Loading: show something as soon as possible): its header and image, with
     /// the Study button dimmed, and a progress indicator where its cards will be, until they are read.
+    /// The page is a view of its own from the moment it opens, with nothing in it yet or not, as it has the
+    /// toolbar (BrowserToolbar): an empty Group is no view, and opening one takes the window's toolbar away,
+    /// with the search field and the keyboard in it, until the page has something to show.
     private func page(_ item: BrowserModel.SidebarItem?, at depth: Int) -> some View {
         let list = browser.lists[depth]
         let id = item?.document ?? list?.item?.document
         let document = browser.documents.first { $0.id == id }
-        return Group {
+        return ZStack {
             if let document {
                 documentPage(document, browser.list(of: .document(document.id), at: depth))
             } else if let list, list.tiers != nil {
@@ -1137,9 +1140,6 @@ private struct DocumentPane: View {
             } else if let list, list.list != nil {
                 listPage(list)
             }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .overlay {
             if let error = browser.error {
                 ContentUnavailableView(
                     "Couldn’t Read the Documents", systemImage: "exclamationmark.triangle", description: Text(error))
@@ -1147,6 +1147,7 @@ private struct DocumentPane: View {
                 ProgressView()
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .modifier(toolbar)
     }
 

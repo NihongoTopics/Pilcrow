@@ -58,8 +58,8 @@ enum Commands {
         actions.add("show-statistics", enabled: { browser?.shownDocument != nil && model.deck != nil }) {
             if let document = browser?.shownDocument { StatisticsWindow.show(.document(document.id), title: document.title) }
         }
-        actions.add("show-list-statistics", enabled: { browser?.listedPage?.statisticsSubject != nil && model.deck != nil }) {
-            if let browser, let item = browser.listedPage, let subject = item.statisticsSubject {
+        actions.add("show-list-statistics", enabled: { browser?.shown.page?.statisticsSubject != nil && model.deck != nil }) {
+            if let browser, let item = browser.shown.page, let subject = item.statisticsSubject {
                 StatisticsWindow.show(subject, title: browser.name(of: item))
             }
         }
@@ -124,9 +124,9 @@ enum Commands {
             actions.add(item.action, enabled: { item.applies(review) }) { item.run(review) }
         }
         // View
-        actions.add("list-view", selected: { BrowserWindow.shared.browser.listView.rawValue },
+        actions.add("list-view", selected: { BrowserWindow.shared.browser.shown.view.rawValue },
                     enabled: { browser?.switchesView == true }) { value in
-            if let view = BrowserModel.ListView(rawValue: value) { browser?.listView = view }
+            if let view = BrowserModel.ListView(rawValue: value) { browser?.shown.view = view }
         }
         for (index, view) in BrowserModel.ListView.allCases.enumerated() {
             pl_set_accels(App.shared.application, "app.list-view::\(view.rawValue)", "<Control>\(index + 1)", nil)

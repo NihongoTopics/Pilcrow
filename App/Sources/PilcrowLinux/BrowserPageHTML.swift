@@ -111,18 +111,22 @@ function headingWidth(title) {
 
 const app = {
   state: null, table: null, order: [], selection: new Set(), anchor: null, cursor: null, key: null, widths: {},
+  // Where each table was scrolled when another took its place, by its key: a page gone back to is
+  // where it was left (each page's list is its own, BrowserList); a new table starts at its top.
+  scrolls: {},
 
   update(state) {
     this.state = state;
     const t = state.table;
     if (!t || t.key !== this.key) { this.anchor = null; this.cursor = null; }
     const newTable = t && t.key !== this.key;
+    if (this.key && (!t || t.key !== this.key)) this.scrolls[this.key] = $("wrap").scrollTop;
     this.key = t ? t.key : null;
     this.table = t;
     this.header(state.header, state.back);
     this.chart(state.chart);
     this.grid();
-    if (newTable) $("wrap").scrollTop = 0;
+    if (newTable) $("wrap").scrollTop = this.scrolls[t.key] || 0;
     const status = $("status");
     if (state.error) status.innerHTML = `<h2>${esc(state.error.title)}</h2><div>${esc(state.error.text)}</div>`;
     else if (state.loading) status.innerHTML = `<div class="spinner"></div>`;

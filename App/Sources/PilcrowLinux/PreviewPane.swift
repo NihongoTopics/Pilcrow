@@ -57,7 +57,7 @@ final class PreviewPane {
 
     func start(_ browser: BrowserModel) {
         self.browser = browser
-        pager.onPage = { [weak browser] id in browser?.listPageID = id }
+        pager.onPage = { [weak browser] id in browser?.shown.previewID = id }
         observe { [weak self] in self?.update() }
     }
 
@@ -94,14 +94,14 @@ final class PreviewPane {
             show("book")
         } else if browser.selectsSeveral {
             showStatus("\(browser.selectedDocuments.count) Documents Selected", icon: "x-office-document-symbolic")
-        } else if !browser.previewPages.isEmpty {
-            let files = browser.previewPages.map { page in
+        } else if !browser.shown.previews.isEmpty {
+            let files = browser.shown.previews.map { page in
                 let file = CollectionModel.media.documentURL(page.document.id)
                 return Pager.File(id: page.id, title: page.document.title, url: file, modified: DocumentBook.Book.modified(file))
             }
-            pager.update(files, page: browser.listPageID, paragraph: browser.shownParagraph)
+            pager.update(files, page: browser.shown.previewID, paragraph: browser.shownParagraph)
             show("pager")
-        } else if browser.list != nil || browser.tiers != nil {
+        } else if browser.listed != nil {
             showStatus("No Documents", icon: "x-office-document-symbolic")
         } else {
             show("empty")

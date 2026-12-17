@@ -114,7 +114,6 @@ final class BrowserWindow {
         task(id: { model.day }) { await browser.reload() }
         task(id: { browser.listPosition }) { await browser.loadList() }
         task(id: { browser.contextDocID }) { await browser.loadContents() }
-        task(id: { browser.pageSearchKey }) { await browser.searchPage() }
         onChange(of: { model.inCustomStudy }) { _ in Task { await browser.reload() } }
         // The sidebar always has a row chosen while one is left (BrowserView's onChange of selectedRow).
         onChange(of: { browser.shownItems }) { _ in browser.keepSelectionShown() }
@@ -329,7 +328,7 @@ final class BrowserWindow {
     /// The header bar's More menu: the page's document's commands, or the list's (BrowserToolbar's more).
     private func moreMenu(_ button: Widget) {
         let menu = browser.pageDocumentID.map { ContextMenu.forDocuments([$0], page: browser.shownPage) }
-            ?? browser.listedPage.flatMap { ContextMenu.forList($0, inSidebar: false) }
+            ?? browser.shown.page.flatMap { ContextMenu.forList($0, inSidebar: false) }
         guard let menu else { return }
         ContextMenu.show(menu, at: button, Double(gtk_widget_get_width(button)) / 2, Double(gtk_widget_get_height(button)))
     }

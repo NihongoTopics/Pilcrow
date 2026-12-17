@@ -1,0 +1,99 @@
+# Builds a release's two Linux downloads, and tries each on a clean Ubuntu 24.04 and 26.04.
+# Run it on the commit to be released (Actions ▸ Linux ▸ Run workflow, or "gh workflow run linux.yml");
+# the downloads and a picture of each try are the run's artifacts. Each processor's build and tries
+# run on that processor. The steps are linux/README.md's.
+name: Linux
+on: workflow_dispatch
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-24.04 }
+          - { arch: aarch64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    container: swift:6.2-noble
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the libraries and tools
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            libgtk-4-dev libadwaita-1-dev libwebkitgtk-6.0-dev libssl-dev libsqlite3-dev libgdk-pixbuf-2.0-dev \
+            librsvg2-common protobuf-compiler pkg-config build-essential ca-certificates curl
+          curl --proto '=https' -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: Build protoc-gen-swift
+        run: |
+          git clone --branch 1.38.1 --depth 1 https://github.com/apple/swift-protobuf "$RUNNER_TEMP/swift-protobuf"
+          swift build --package-path "$RUNNER_TEMP/swift-protobuf" -c release --product protoc-gen-swift
+      - name: Build Anki's core
+        run: scripts/build-core-linux.sh "$RUNNER_TEMP/swift-protobuf/.build/release/protoc-gen-swift"
+      - name: Run the checks
+        run: |
+          swift build --package-path App --product ircheck
+          App/.build/debug/ircheck
+      - name: Build the app
+        run: swift build --package-path App -c release --static-swift-stdlib --product PilcrowLinux
+      - name: Pack it
+        run: scripts/package-linux.sh ${{ matrix.arch }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pilcrow-linux-${{ matrix.arch }}
+          path: build/linux/*.tar.gz
+          if-no-files-found: error
+
+  try:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+        ubuntu: ["24.04", "26.04"]
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    container:
+      image: ubuntu:${{ matrix.ubuntu }}
+      # WebKit runs its pages in a sandbox of its own, which a container doesn't allow otherwise.
+      options: --privileged
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: pilcrow-linux-${{ matrix.arch }}
+      - name: Unpack it and install what INSTALL.md names
+        run: |
+          tar xzf pilcrow-*.tar.gz && rm pilcrow-*.tar.gz && mv pilcrow-* pilcrow
+          apt-get update
+          export DEBIAN_FRONTEND=noninteractive
+          install=$(sed -n 's/^sudo apt install/apt-get install -y/p' pilcrow/INSTALL.md)
+          [ -n "$install" ] && $install
+          apt-get install -y --no-install-recommends xvfb xauth dbus-x11 imagemagick sqlite3
+      - name: Open Pilcrow and import a document
+        run: |
+          page=$PWD/pilcrow/lib/pilcrow/Help/Pilcrow.help/Contents/Resources/en.lproj/pgs/browse-your-documents.html
+          export DISPLAY=:99 PILCROW_DATA=$PWD/data
+          Xvfb :99 -screen 0 1400x900x24 & sleep 2
+          dbus-run-session -- pilcrow/pilcrow "$page" > log.txt 2>&1 & app=$!
+          sleep 45
+          import -window root screenshot.png
+          cat log.txt
+          # It is still running, and the document's paragraphs are in its collection.
+          kill $app
+          notes=$(sqlite3 data/data/Pilcrow/collection.anki2 'select count(*) from notes')
+          echo "$notes notes"
+          [ "$notes" -gt 5 ]
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: try-${{ matrix.arch }}-ubuntu-${{ matrix.ubuntu }}
+          path: |
+            screenshot.png
+            log.txt

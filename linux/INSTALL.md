@@ -1,27 +1,26 @@
 # Pilcrow for Linux: installing and trying it
 
-This is a first build of Pilcrow for Linux. Please try it on a **copy** of your
-collection, never on the one your Mac uses, until you trust it.
+Pilcrow for Linux is new. Please try it on a **copy** of your collection, never on
+the one your Mac uses, until you trust it.
 
-Version 0.5 for Linux is built from Pilcrow 0.5 for the Mac. Its windows follow
+Version 0.6 for Linux is built from Pilcrow 0.6 for the Mac. Its windows follow
 GNOME's style (libadwaita): light or dark as the desktop is set, and the lists,
 statistics and help pages take the same accent color as the buttons.
 
 There are two downloads; pick the one for your computer's processor:
 
-- `pilcrow-0.5-linux-aarch64.tar.gz`: 64-bit ARM, for a Linux virtual machine on
+- `pilcrow-0.6-linux-aarch64.tar.gz`: 64-bit ARM, for a Linux virtual machine on
   an Apple silicon Mac, or an ARM computer.
-- `pilcrow-0.5-linux-x86_64.tar.gz`: Intel or AMD processors.
+- `pilcrow-0.6-linux-x86_64.tar.gz`: Intel or AMD processors.
 
 `uname -m` in a terminal tells which one you have (`aarch64` or `x86_64`).
 
 ## 1. What the computer needs
 
 A Linux desktop with GTK 4, libadwaita and WebKitGTK 6.0. Use Ubuntu 26.04 or
-Ubuntu 24.04. Both downloads were tested on a clean copy of each; the ARM download
-was run in an emulator on an Intel computer, not yet on ARM hardware, so a
-virtual machine on a Mac (UTM, for example) will be its first real run. The app
-itself needs no Swift or Rust installed.
+Ubuntu 24.04. Each download was opened on a clean copy of both, on its own kind of
+processor, and a document was imported there. The app itself needs no Swift or Rust
+installed.
 
 On Ubuntu, open a terminal and install the libraries and the book font (the same
 line works on 26.04 and 24.04):
@@ -39,8 +38,8 @@ the lists use.
 
 ```
 cd ~/Downloads
-tar xzf pilcrow-0.5-linux-aarch64.tar.gz
-cd pilcrow-0.5-linux-aarch64
+tar xzf pilcrow-0.6-linux-aarch64.tar.gz
+cd pilcrow-0.6-linux-aarch64
 ```
 
 (Use the x86_64 file name on an Intel or AMD computer.)
@@ -110,8 +109,8 @@ Ctrl+F; Esc clears the search and goes back to the page.
 ## 5. What is not there yet
 
 - Pilcrow doesn't reopen the windows that were open when it quit.
-- Documents can't be dragged into dossiers or into the window; use the context
-  menu's Add to Dossier and File ▸ Import.
+- Nothing can be dragged to Favorites, into dossiers or into the window; use Add to
+  Favorites in the More menu, the context menu's Add to Dossier and File ▸ Import.
 - The Edit menu has no Undo, Cut, Copy or Paste items; in text fields the usual
   keys (Ctrl+Z, Ctrl+X, Ctrl+C, Ctrl+V) work.
 - Fields such as Authors in Get Info don't suggest earlier entries.

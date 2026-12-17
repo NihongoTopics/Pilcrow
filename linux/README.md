@@ -17,6 +17,17 @@ Package.resolved is the same on both, though only Linux builds it.
 
 Installing and trying a built package: see INSTALL.md.
 
+## A release's downloads
+
+.github/workflows/linux.yml builds both on GitHub, each on its own processor, runs
+the checks, and tries each package on a clean Ubuntu 24.04 and 26.04: it opens
+Pilcrow, imports a document and takes a picture of the window. Run it on the commit
+to be released, and give its two .tar.gz files to the release:
+
+```
+gh workflow run linux.yml
+```
+
 ## Build on Linux (x86_64)
 
 Tested on Ubuntu 24.04 with Swift 6.2 (the `swift:6.2-noble` image), Rust from
@@ -28,7 +39,7 @@ tools used to test the app without a screen.
 
    ```
    sudo apt install libgtk-4-dev libadwaita-1-dev libwebkitgtk-6.0-dev libssl-dev \
-     libsqlite3-dev libgdk-pixbuf-2.0-dev protobuf-compiler pkg-config
+     libsqlite3-dev libgdk-pixbuf-2.0-dev protobuf-compiler pkg-config build-essential
    ```
 
 2. protoc-gen-swift 1.38.1, the version the Mac build uses:
@@ -57,7 +68,7 @@ tools used to test the app without a screen.
 5. The package, in build/linux:
 
    ```
-   scripts/package-linux.sh x86_64
+   scripts/package-linux.sh
    ```
 
 ## Build for 64-bit ARM (aarch64) on an x86_64 computer

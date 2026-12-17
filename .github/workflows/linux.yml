@@ -75,18 +75,19 @@ jobs:
           export DEBIAN_FRONTEND=noninteractive
           install=$(sed -n 's/^sudo apt install/apt-get install -y/p' pilcrow/INSTALL.md)
           [ -n "$install" ] && $install
-          apt-get install -y --no-install-recommends xvfb xauth dbus-x11 imagemagick sqlite3
+          apt-get install -y --no-install-recommends xvfb dbus-x11 imagemagick sqlite3 procps
       - name: Open Pilcrow and import a document
         run: |
           page=$PWD/pilcrow/lib/pilcrow/Help/Pilcrow.help/Contents/Resources/en.lproj/pgs/browse-your-documents.html
           export DISPLAY=:99 PILCROW_DATA=$PWD/data
           Xvfb :99 -screen 0 1400x900x24 & sleep 2
-          dbus-run-session -- pilcrow/pilcrow "$page" > log.txt 2>&1 & app=$!
+          dbus-run-session -- pilcrow/pilcrow "$page" > log.txt 2>&1 & session=$!
           sleep 45
           import -window root screenshot.png
           cat log.txt
-          # It is still running, and the document's paragraphs are in its collection.
-          kill $app
+          # It is still running, and the document's paragraphs are in its collection, which it locks while it runs.
+          pkill -x PilcrowLinux
+          wait $session || true
           notes=$(sqlite3 data/data/Pilcrow/collection.anki2 'select count(*) from notes')
           echo "$notes notes"
           [ "$notes" -gt 5 ]

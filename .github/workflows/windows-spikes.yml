@@ -1,0 +1,83 @@
+# Phase 0 spikes for the Windows port: core questions only, no screens.
+# See windows/spikes/README.md. Each spike step continues on error so one
+# failure does not hide the rest; the last step fails the job if any did.
+name: Windows Phase 0 spikes
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'windows/spikes/**'
+      - '.github/workflows/windows-spikes.yml'
+      - 'App/Sources/AnkiCore/**'
+      - 'App/Sources/Pilcrow/IRPage.swift'
+      - 'App/Sources/Pilcrow/IRPageScript.swift'
+      - 'App/Sources/Pilcrow/Text.swift'
+      - 'bridge/**'
+      - 'vendor/anki/proto/**'
+permissions:
+  contents: read
+concurrency:
+  group: windows-spikes-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    name: Core spikes (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, runner: windows-2025 }
+          - { arch: arm64, runner: windows-11-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+      - name: Runner inventory
+        id: inventory
+        continue-on-error: true
+        run: windows/spikes/scripts/inventory.ps1
+      - name: Install Swift 6.4.4
+        id: swift
+        continue-on-error: true
+        run: windows/spikes/scripts/install-swift.ps1
+      - name: Build Rust bridge
+        id: rust
+        continue-on-error: true
+        run: windows/spikes/scripts/build-rust.ps1
+      - name: Generate Swift sources
+        id: generate
+        continue-on-error: true
+        run: windows/spikes/scripts/generate-swift.ps1
+      - name: Build PilcrowCore.dll and helper
+        id: core
+        continue-on-error: true
+        run: windows/spikes/scripts/build-core.ps1
+      - name: Run C# host (DLL and helper)
+        id: host
+        continue-on-error: true
+        run: windows/spikes/scripts/run-host.ps1
+      - name: Spike summary
+        if: always()
+        run: |
+          $results = [ordered]@{
+            inventory = '${{ steps.inventory.outcome }}'
+            swift     = '${{ steps.swift.outcome }}'
+            rust      = '${{ steps.rust.outcome }}'
+            generate  = '${{ steps.generate.outcome }}'
+            core      = '${{ steps.core.outcome }}'
+            host      = '${{ steps.host.outcome }}'
+          }
+          $failed = @()
+          foreach ($name in $results.Keys) {
+            Write-Host "$name : $($results[$name])"
+            "- $name`: $($results[$name])" | Out-File -Append $env:GITHUB_STEP_SUMMARY
+            if ($results[$name] -ne 'success') { $failed += $name }
+          }
+          if ($failed.Count -gt 0) {
+            Write-Host "Failed spikes: $($failed -join ', ')"
+            exit 1
+          }

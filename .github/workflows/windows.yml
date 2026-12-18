@@ -1,0 +1,51 @@
+# Builds the Windows x64 ZIP and tries it on a clean runner with scripts/smoke-windows.ps1 (Actions ▸ Windows ▸
+# Run workflow); the ZIP is the run's artifact.
+name: Windows
+on: workflow_dispatch
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v7
+      - uses: compnerd/gha-setup-swift@57fe462cd3c7b05ae8fcff79b00719312e305257
+        with:
+          swift-version: swift-6.2.4-release
+          swift-build: 6.2.4-RELEASE
+      - name: Prepare protobuf tools
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'protoc.zip'
+          Invoke-WebRequest 'https://github.com/protocolbuffers/protobuf/releases/download/v33.0/protoc-33.0-win64.zip' -OutFile $archive
+          Expand-Archive -LiteralPath $archive -DestinationPath "$env:RUNNER_TEMP/protoc"
+          git clone --branch 1.38.1 --depth 1 https://github.com/apple/swift-protobuf "$env:RUNNER_TEMP/swift-protobuf"
+          swift build --package-path "$env:RUNNER_TEMP/swift-protobuf" -c release --product protoc-gen-swift
+      - name: Build Anki core and run collection checks
+        run: |
+          $protobufBin = swift build --package-path "$env:RUNNER_TEMP/swift-protobuf" -c release --show-bin-path
+          ./scripts/build-core-windows.ps1 -Plugin "$protobufBin/protoc-gen-swift.exe" -Protoc "$env:RUNNER_TEMP/protoc/bin/protoc.exe"
+          swift build --package-path App -c release --product ircheck
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $bin = swift build --package-path App -c release --show-bin-path
+          & "$bin/ircheck.exe"
+      - name: Package Pilcrow
+        run: ./scripts/build-app-windows.ps1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pilcrow-windows-x64
+          path: build/windows/Pilcrow-*-windows-x64.zip
+          if-no-files-found: error
+
+  try:
+    needs: build
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: pilcrow-windows-x64
+          path: download
+      - name: Import and review in the packaged app
+        shell: powershell
+        run: ./scripts/smoke-windows.ps1 -Archive (Get-ChildItem download/*.zip).FullName

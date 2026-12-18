@@ -230,7 +230,10 @@ public final class IRStore: Sendable {
     private static func storable(_ data: Data, subtype: String) -> (Data, String)? {
         let kept = ["png": "png", "jpeg": "jpg", "jpg": "jpg", "gif": "gif", "webp": "webp", "svg+xml": "svg"]
         if let ext = kept[subtype] { return (data, ext) }
-        #if !canImport(ImageIO)
+        #if os(Windows)
+        // Windows: WIC in place of ImageIO (WindowsImage.swift), turned as its orientation says.
+        return WindowsImage.png(data).map { ($0, "png") }
+        #elseif !canImport(ImageIO)
         // Linux: gdk-pixbuf in place of ImageIO (LinuxImage.swift), turned as its orientation says.
         return LinuxImage.png(data).map { ($0, "png") }
         #else

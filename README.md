@@ -6,7 +6,9 @@ card, and Pilcrow brings the paragraph cards back, each in its document, on the 
 It is a Mac app built on Anki's Rust core, with a SwiftUI front end, and it reads and writes the documents and notes
 of the Anki add-on Paragraph-Based Incremental Reading (PBIR), so the two can share a collection. There is also a
 Linux build, with the same core and the app's logic and a GTK, libadwaita and WebKitGTK front end; building and
-packaging it is in `linux/README.md`, and installing it in `linux/INSTALL.md`.
+packaging it is in `linux/README.md`, and installing it in `linux/INSTALL.md`. A Windows build has the same core and
+logic with a Win32 and WebView2 front end; building it is in "Building on Windows" below, and installing it in
+`windows/INSTALL.md`.
 
 What Pilcrow does is described in its help (`Help/Pilcrow.help`, Help ▸ Pilcrow Help in the app); how the code works
 is in its comments. This file is for building and working on Pilcrow.
@@ -39,11 +41,27 @@ App/.build/debug/ircheck
 
 Pilcrow's collection is `~/Library/Application Support/Pilcrow/collection.anki2`.
 
+## Building on Windows
+
+Install [Swift 6.2.4 for Windows](https://www.swift.org/install/windows/), the MSVC C++ build tools and Windows SDK,
+Rust through `rustup`, and `protoc`. Build `protoc-gen-swift` from SwiftProtobuf's `1.38.1` tag. From a shell with
+Swift, the Swift runtime, and Rust on `PATH`, run:
+
+```powershell
+.\scripts\build-core-windows.ps1 -Plugin <path-to-protoc-gen-swift.exe>
+.\scripts\build-app-windows.ps1
+```
+
+The app script downloads the pinned WebView2 SDK and makes a ZIP in `build/windows`.
+Use the [Windows parity checklist](windows/PARITY.md) to compare a packaged build with Linux.
+
 ## Layout
 
 - `App/Sources/Pilcrow`: the app.
 - `App/Sources/PilcrowLinux`: the Linux app's GTK and WebKitGTK front end; it builds with the logic files of
   `App/Sources/Pilcrow` that `App/Package.swift` names.
+- `App/Sources/PilcrowWindows`: the Windows app's Win32 and WebView2 interface.
+- `App/Sources/PilcrowDesktop`: menus, commands, and web pages shared by the Windows and Linux apps.
 - `App/Sources/AnkiCore`: Anki's core through the Rust bridge, and the documents and notes.
 - `App/Sources/ircheck`: the checks.
 - `App/Sources/deckcopy`: File ▸ Copy PBIR Decks from Anki… and to Anki… from the command line.
@@ -51,6 +69,7 @@ Pilcrow's collection is `~/Library/Application Support/Pilcrow/collection.anki2`
 - `Help/Pilcrow.help`: the help book.
 - `bridge`: the Rust library that gives the Swift code Anki's core, and the generator of its Swift methods.
 - `linux`: the Linux build's start script, installer, desktop entry, notes and Docker files.
+- `windows`: the Windows build's install notes and parity checklist.
 - `vendor/anki`: the parts of Anki 26.09.2 (commit bb0dd6d1310afe290dea5e5a440400f851789936) that Pilcrow builds from.
 - `vendor/Readability`: Mozilla Readability, which import runs.
 - `vendor/PBIR/import.js`: the add-on's `ir2/import.js`, which makes an article an IR2 document; the two files are

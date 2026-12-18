@@ -1,0 +1,5 @@
+Parity Epsilon
+
+parityepsilonneedle marks a document that is marked as read and then deleted.
+
+The second epsilon paragraph leaves the collection with it.

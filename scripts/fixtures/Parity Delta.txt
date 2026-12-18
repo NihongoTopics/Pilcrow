@@ -1,0 +1,13 @@
+Parity Delta
+
+paritydeltaneedle starts a document whose cards are answered from the Study menu.
+
+The second delta paragraph is answered Not Yet or Hard.
+
+The third delta paragraph is answered Good.
+
+The fourth delta paragraph is answered Easy.
+
+The fifth delta paragraph is answered Discard.
+
+The sixth delta paragraph is a spare card for a Not Yet answer shown again.

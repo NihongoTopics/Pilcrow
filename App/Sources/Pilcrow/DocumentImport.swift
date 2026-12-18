@@ -185,6 +185,10 @@ enum DocumentImport {
     static func decode(_ data: Data, isHTML: Bool, charset: String? = nil) -> String {
         LinuxText.decode(data, labels: [charset, isHTML ? declaredCharset(data) : nil])
     }
+#elseif os(Windows)
+    static func decode(_ data: Data, isHTML: Bool, charset: String? = nil) -> String {
+        WindowsText.decode(data, labels: [charset, isHTML ? declaredCharset(data) : nil])
+    }
 #else
     /// Text from a file's or page's bytes, as the add-on's decode_text: the
     /// byte order mark; else the server's charset, the page's <meta> (HTML
@@ -223,7 +227,7 @@ enum DocumentImport {
         return nil
     }
 
-#if !os(Linux)
+#if !os(Linux) && !os(Windows)
     /// An encoding by its label, with the meaning the WHATWG Encoding Standard
     /// gives it (the add-on's _WHATWG_LABELS): Shift_JIS is Windows' (with ①
     /// and the like), ISO-8859-1 and ASCII are Windows-1252, and so on.
@@ -303,7 +307,9 @@ enum DocumentImport {
     private nonisolated static func imageFileExtension(_ data: Data, mime: String) -> String? {
         guard !data.isEmpty else { return nil }
         if mime.hasPrefix("image/") { return imageExtension(mime) }
-        #if !canImport(ImageIO)
+        #if os(Windows)
+        return WindowsImage.fileExtension(data)
+        #elseif !canImport(ImageIO)
         // Linux: gdk-pixbuf in place of ImageIO.
         return LinuxImage.fileExtension(data)
         #else

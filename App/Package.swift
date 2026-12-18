@@ -9,7 +9,7 @@ let bridgeLibDir = Context.environment["PILCROW_BRIDGE_DIR"] ?? "\(Context.packa
 #if os(Linux)
 // Linux: the same AnkiCore, ircheck and deckcopy, and in place of the SwiftUI app, PilcrowLinux:
 // the app's logic files from Sources/Pilcrow (shared with the Mac app), with a GTK 4 and WebKitGTK
-// interface in Sources/PilcrowLinux. See linux/README.md.
+// interface in Sources/PilcrowLinux and the interface code it shares in Sources/PilcrowDesktop. See linux/README.md.
 let sharedLogic = [
     "BrowserItems.swift", "BrowserList.swift", "BrowserModel.swift", "CollectionModel.swift", "ReviewModel.swift",
     "DocumentInfoDraft.swift", "DocumentImport.swift", "IRPage.swift", "IRPageScript.swift", "Text.swift",
@@ -26,7 +26,7 @@ let appTargets: [Target] = [
     .executableTarget(
         name: "PilcrowLinux", dependencies: ["AnkiCore", "CGtk", "CGdkPixbuf"], path: "Sources",
         exclude: ["AnkiBridgeC", "AnkiCore", "deckcopy", "ircheck", "SQLite3", "CGtk", "CGdkPixbuf"] + macViews,
-        sources: sharedLogic + ["PilcrowLinux"]),
+        sources: sharedLogic + ["PilcrowDesktop", "PilcrowLinux"]),
     .systemLibrary(name: "SQLite3", path: "Sources/SQLite3"),
 ]
 let appProducts: [Product] = [.executable(name: "PilcrowLinux", targets: ["PilcrowLinux"])]

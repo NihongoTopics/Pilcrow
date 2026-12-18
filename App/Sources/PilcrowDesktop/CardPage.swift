@@ -1,5 +1,4 @@
 import AnkiCore
-import CGtk
 import Foundation
 
 /// The card pages' failures (a page that didn't load, a script that failed), on standard error:
@@ -11,12 +10,12 @@ enum PageLog {
 }
 
 /// One long-lived page (IRPage.page) that each card is drawn in (irShow), owned by what shows the
-/// cards: the study window's ReviewModel, or the browser's preview. As the Mac's CardPage, on a
-/// WebKitGTK view.
+/// cards: the study window's ReviewModel, or the browser's preview. As the Mac's CardPage, on the
+/// platform's web view.
 @MainActor
 final class CardPage {
     let web = WebView()
-    var widget: UnsafeMutablePointer<GtkWidget> { web.widget }
+    var widget: Widget { web.widget }
     /// Messages from the page's script.
     var onCommand: (String) -> Void = { _ in }
     var openURL: OpenURLAction? = OpenURLAction()

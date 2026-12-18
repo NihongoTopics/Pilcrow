@@ -142,14 +142,6 @@ struct GLibError: LocalizedError {
     var errorDescription: String? { message }
 }
 
-/// Runs `body` on the main loop after `seconds`.
-func after(_ seconds: Double, _ body: @escaping @MainActor () -> Void) {
-    Task { @MainActor in
-        try? await Task.sleep(for: .seconds(seconds))
-        body()
-    }
-}
-
 /// GtkGestureClick's pressed: number of presses, x, y.
 @discardableResult
 func onSignalPressed(_ gesture: (any GObjectPointer)?, _ handler: @escaping (Int32, Double, Double) -> Void) -> gulong {

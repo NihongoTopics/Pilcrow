@@ -1,5 +1,4 @@
 import AnkiCore
-import CGtk
 import Foundation
 import Observation
 
@@ -88,7 +87,7 @@ final class ContextMenu {
 
     /// For documents: the documents' commands. In the More menu of a document's page searched, Add to
     /// Favorites adds the search (`page`), and Save as a Smart Dossier saves it.
-    static func forDocuments(_ ids: [String], page: BrowserModel.SidebarItem? = nil) -> OpaquePointer? {
+    static func forDocuments(_ ids: [String], page: BrowserModel.SidebarItem? = nil) -> MenuModel? {
         let documents = ids.compactMap { id in browser.documents.first { $0.id == id } }
         guard !documents.isEmpty else { return nil }
         shared.documents = documents
@@ -100,25 +99,21 @@ final class ContextMenu {
 
     /// For cards or paragraph cards (BrowserView's cardTable): Study for one that can be studied, Bookmark
     /// Card for them, then their documents' commands.
-    static func forCards(_ rows: [BrowserModel.CardRow]) -> OpaquePointer? {
+    static func forCards(_ rows: [BrowserModel.CardRow]) -> MenuModel? {
         guard !rows.isEmpty else { return nil }
         let ids = BrowserModel.documentIDs(of: rows)
         shared.documents = ids.compactMap { id in browser.documents.first { $0.id == id } }
         shared.page = nil
         shared.row = rows.count == 1 && rows[0].isStudiable ? rows[0] : nil
         shared.cards = rows.map(\.card)
-        let menu = Menu()
-        if shared.row != nil { menu.item("Study", "ctx-study-card") }
-        menu.item(BookmarkCommand(browser: browser, cards: shared.cards).title, "ctx-bookmark-cards")
-        if !shared.documents.isEmpty {
-            let rest = documentMenu()
-            g_menu_append_section(menu.menu, nil, pl_menumodel(rest.raw))
-            g_object_unref(rest.raw)
+        return Menu.build { menu in
+            if shared.row != nil { menu.item("Study", "ctx-study-card") }
+            menu.item(BookmarkCommand(browser: browser, cards: shared.cards).title, "ctx-bookmark-cards")
+            if !shared.documents.isEmpty { menu.append(documentMenu()) }
         }
-        return menu.menu
     }
 
-    private static func documentMenu() -> OpaquePointer {
+    private static func documentMenu() -> MenuModel {
         let documents = shared.documents
         return Menu.build { menu in
             // Not the Smart Dossiers, whose documents their searches find.
@@ -169,7 +164,7 @@ final class ContextMenu {
     }
 
     /// For a list: in the sidebar, or the header bar's More menu for the list shown (ListMenuItems).
-    static func forList(_ item: BrowserModel.SidebarItem, inSidebar: Bool) -> OpaquePointer? {
+    static func forList(_ item: BrowserModel.SidebarItem, inSidebar: Bool) -> MenuModel? {
         shared.item = item
         shared.inSidebar = inSidebar
         var empty = true
@@ -203,33 +198,18 @@ final class ContextMenu {
                 empty = false
             }
         }
-        if empty {
-            g_object_unref(menu.raw)
-            return nil
-        }
-        return menu
+        return empty ? nil : menu
     }
 
     /// For authors, subjects and the like, as a list shows them: Add to Favorites.
-    static func forInfo(_ items: [BrowserModel.SidebarItem]) -> OpaquePointer? {
+    static func forInfo(_ items: [BrowserModel.SidebarItem]) -> MenuModel? {
         guard browser.showsFavorites, !items.isEmpty else { return nil }
         shared.items = items
         return Menu.build { $0.item(FavoriteCommand.title(browser, items), "ctx-favorite-items") }
     }
 
-    /// Shows a menu at a point of a widget, as a popover; it goes when closed.
-    static func show(_ menu: OpaquePointer, at widget: Widget, _ x: Double, _ y: Double) {
-        let popover = gtk_popover_menu_new_from_model(pl_menumodel(menu.raw))!
-        g_object_unref(menu.raw)
-        gtk_widget_set_parent(popover, widget)
-        gtk_popover_set_has_arrow(pl_popover(popover), 0)
-        gtk_widget_set_halign(popover, GTK_ALIGN_START)
-        var rect = GdkRectangle(x: Int32(x), y: Int32(y), width: 1, height: 1)
-        gtk_popover_set_pointing_to(pl_popover(popover), &rect)
-        onSignal(popover, "closed") {
-            // Unparented after the item's action has run, which the popover activates as it closes.
-            DispatchQueue.main.async { gtk_widget_unparent(popover) }
-        }
-        gtk_popover_popup(pl_popover(popover))
+    /// Shows a menu at a point of a widget, in its coordinates; it goes when closed.
+    static func show(_ menu: MenuModel, at widget: Widget, _ x: Double, _ y: Double) {
+        PlatformActions.popup(menu, at: widget, x, y)
     }
 }

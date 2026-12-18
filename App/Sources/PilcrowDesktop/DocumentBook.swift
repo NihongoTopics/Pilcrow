@@ -1,5 +1,4 @@
 import AnkiCore
-import CGtk
 import Foundation
 
 /// A document shown as a book (the Mac app's DocumentBook): its own page from the media folder, with
@@ -186,17 +185,14 @@ enum DocumentBook {
 
         // MARK: Go ▸ Back and Forward, within the document
 
-        private func place(back: Bool) -> OpaquePointer? {
-            guard let list = webkit_web_view_get_back_forward_list(web.view) else { return nil }
-            let item = back ? webkit_back_forward_list_get_back_item(list) : webkit_back_forward_list_get_forward_item(list)
-            guard let item, let uri = webkit_back_forward_list_item_get_uri(item), let address else { return nil }
-            return String(cString: uri).split(separator: "#")[0] == address.absoluteString ? item : nil
+        /// Whether the history's place before or after this one is in the same document.
+        func canGo(back: Bool) -> Bool {
+            guard let place = web.historyURL(back: back), let address else { return false }
+            return place.absoluteString.split(separator: "#")[0] == address.absoluteString
         }
 
-        func canGo(back: Bool) -> Bool { place(back: back) != nil }
-
         func go(back: Bool) {
-            if let item = place(back: back) { webkit_web_view_go_to_back_forward_list_item(web.view, item) }
+            if canGo(back: back) { web.goHistory(back: back) }
         }
     }
 }

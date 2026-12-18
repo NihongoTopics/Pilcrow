@@ -1,6 +1,6 @@
 import Foundation
 
-/// SwiftUI's onChange(of:) and task(id:) for the Linux windows: runs `action` when the value read
+/// SwiftUI's onChange(of:) and task(id:) for the desktop windows: runs `action` when the value read
 /// by `value` changes (and at once if `initial`), observing the models it reads.
 @MainActor
 func onChange<Value: Equatable>(of value: @escaping @MainActor () -> Value, initial: Bool = false,

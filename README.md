@@ -1,7 +1,12 @@
 # Pilcrow
 
-Pilcrow is for reading long documents a little at a time. Each paragraph of a document you import becomes a paragraph
-card, and Pilcrow brings the paragraph cards back, each in its document, on the days they are due.
+Pilcrow helps you store, organize, cite your documents, including papers, blog posts, books, and more, and helps you read and study these documents with the power of Anki. 
+
+Pilcrow's study mode uses the same technique as the PBIR add-on of Anki (https://ankiweb.net/shared/info/947343023?cb=1797508259211), created by the same author. Its core idea comes from Dr. Woźniak's incremental reading, a learning technique to read multiple documents in parallel while editing, extracting, and creating flash cards out of them. 
+
+Pilcrow reimagines incremental reading by treating paragraphs as the basic unit of reading. Instead of having the user manually extract paragraphs from a long document, Pilcrow detects paragraphs and create one card for each paragraph, allowing the user edit, merge, and further extract subparts from them while studying. Each card shows its paragraph in the context, with the surrounding paragraphs dimmed, so that the user stays focused and never loses track of the reading materials. By automating paragraph extraction, it aims to make reading and studying streamlined and comfortable, while facilitating comprehension. 
+
+## Development
 
 It is a Mac app built on Anki's Rust core, with a SwiftUI front end, and it reads and writes the documents and notes
 of the Anki add-on Paragraph-Based Incremental Reading (PBIR), so the two can share a collection. There is also a
@@ -11,7 +16,9 @@ logic with a Win32 and WebView2 front end; building it is in "Building on Window
 `windows/INSTALL.md`.
 
 What Pilcrow does is described in its help (`Help/Pilcrow.help`, Help ▸ Pilcrow Help in the app); how the code works
-is in its comments. This file is for building and working on Pilcrow.
+is in its comments. This file is for building and working on Pilcrow. 
+
+The repository owner uses Claude Code and may use other AI models for maintaining the repository. 
 
 ## Requirements
 

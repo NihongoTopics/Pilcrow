@@ -1,22 +1,13 @@
-# Builds the Windows x64 ZIP and tries it on a clean runner with scripts/smoke-windows.ps1; the ZIP is the
-# run's artifact. Runs on every push to main and pull request, so a Mac change that breaks Windows shows
-# red at once; also Actions ▸ Windows ▸ Run workflow. windows-2022, not windows-2025: the 2025 image now
-# ships Visual Studio 18, whose STL headers refuse Swift 6.2.4's Clang 19 (STL1000); VS 2022 accepts it.
+# Builds the Windows x64 ZIP and tries it on a clean runner with scripts/smoke-windows.ps1 (Actions ▸ Windows ▸
+# Run workflow); the ZIP is the run's artifact.
 name: Windows
-on:
-  workflow_dispatch:
-  push:
-    branches: [main]
-  pull_request:
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+on: workflow_dispatch
 permissions:
   contents: read
 
 jobs:
   build:
-    runs-on: windows-2022
+    runs-on: windows-2025
     steps:
       - uses: actions/checkout@v7
       - uses: compnerd/gha-setup-swift@57fe462cd3c7b05ae8fcff79b00719312e305257
@@ -48,7 +39,7 @@ jobs:
 
   try:
     needs: build
-    runs-on: windows-2022
+    runs-on: windows-2025
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8

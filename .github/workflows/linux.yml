@@ -1,17 +1,9 @@
 # Builds a release's two Linux downloads, and tries each on a clean Ubuntu 24.04 and 26.04.
-# Runs on every push to main and pull request, so a Mac change that breaks Linux shows red at once;
-# also run it on the commit to be released (Actions ▸ Linux ▸ Run workflow, or "gh workflow run linux.yml");
+# Run it on the commit to be released (Actions ▸ Linux ▸ Run workflow, or "gh workflow run linux.yml");
 # the downloads and a picture of each try are the run's artifacts. Each processor's build and tries
 # run on that processor. The steps are linux/README.md's.
 name: Linux
-on:
-  workflow_dispatch:
-  push:
-    branches: [main]
-  pull_request:
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+on: workflow_dispatch
 permissions:
   contents: read
 

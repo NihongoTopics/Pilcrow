@@ -7,7 +7,9 @@ permissions:
 
 jobs:
   build:
-    runs-on: windows-2025
+    # windows-2025 ships Visual Studio 2026, whose C++ library refuses Swift 6.2's Clang 19 (STL1000, wants Clang 22).
+    # windows-2022 has Visual Studio 2022 and MSVC 14.44, the toolset Pilcrow is built with locally.
+    runs-on: windows-2022
     steps:
       - uses: actions/checkout@v7
       - uses: compnerd/gha-setup-swift@57fe462cd3c7b05ae8fcff79b00719312e305257
@@ -39,7 +41,7 @@ jobs:
 
   try:
     needs: build
-    runs-on: windows-2025
+    runs-on: windows-2022
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8

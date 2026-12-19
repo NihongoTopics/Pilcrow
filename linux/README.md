@@ -21,8 +21,15 @@ Installing and trying a built package: see INSTALL.md.
 
 .github/workflows/linux.yml builds both on GitHub, each on its own processor, runs
 the checks, and tries each package on a clean Ubuntu 24.04 and 26.04: it opens
-Pilcrow, imports a document and takes a picture of the window. Run it on the commit
-to be released, and give its two .tar.gz files to the release:
+Pilcrow, imports a document and takes a picture of the window. Publishing a release
+runs it on the release's tag; once every try passes, it attaches the two .tar.gz
+files and adds a "Download for Linux" section with their checksums to the notes.
+If a build or try fails, nothing is attached and that section points to the latest
+earlier release that has Linux downloads. .github/workflows/windows.yml does the
+same for Windows. Leave those sections out of the notes you write.
+
+To build and try a commit without a release, run it by hand; the files are the
+run's artifacts:
 
 ```
 gh workflow run linux.yml

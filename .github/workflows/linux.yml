@@ -1,9 +1,13 @@
 # Builds a release's two Linux downloads, and tries each on a clean Ubuntu 24.04 and 26.04.
-# Run it on the commit to be released (Actions ▸ Linux ▸ Run workflow, or "gh workflow run linux.yml");
-# the downloads and a picture of each try are the run's artifacts. Each processor's build and tries
-# run on that processor. The steps are linux/README.md's.
+# Publishing a release runs it on the release's tag and attaches both downloads once every try passes
+# (attach-to-release.yml). Actions ▸ Linux ▸ Run workflow, or "gh workflow run linux.yml", leaves the
+# downloads and a picture of each try as the run's artifacts. Each processor's build and tries run on
+# that processor. The steps are linux/README.md's.
 name: Linux
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
 permissions:
   contents: read
 
@@ -98,3 +102,16 @@ jobs:
           path: |
             screenshot.png
             log.txt
+
+  release:
+    needs: [build, try]
+    if: ${{ !cancelled() && github.event_name == 'release' }}
+    permissions:
+      contents: write
+    uses: ./.github/workflows/attach-to-release.yml
+    with:
+      platform: Linux
+      guide: linux/INSTALL.md
+      artifacts: pilcrow-linux-*
+      asset: '-linux-(x86_64|aarch64)\.tar\.gz$'
+      passed: ${{ needs.build.result == 'success' && needs.try.result == 'success' }}

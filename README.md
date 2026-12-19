@@ -15,7 +15,7 @@ packaging it is in `linux/README.md`, and installing it in `linux/INSTALL.md`.
 What Pilcrow does is described in its help (`Help/Pilcrow.help`, Help ▸ Pilcrow Help in the app); how the code works
 is in its comments. This file is for building and working on Pilcrow. 
 
-The maintainer uses Claude Code and may use other AI models for Pilcrow. 
+The repository owner uses Claude Code and may use other AI models for maintaining the repository. 
 
 ## Requirements
 

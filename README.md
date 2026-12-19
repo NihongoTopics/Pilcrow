@@ -1,8 +1,8 @@
 # Pilcrow
 
-Pilcrow helps you store, organize, cite your documents, including papers, blog posts, books, and more, and helps you read and study these documents with the power of Anki. 
+Pilcrow helps you store, organize, and cite your documents, including papers, blog posts, books, and more, and helps you read and study them with the power of Anki. 
 
-Pilcrow's study mode uses the same technique as the PBIR add-on of Anki (https://ankiweb.net/shared/info/947343023?cb=1797508259211), created by the same author. Its core idea comes from Dr. Woźniak's incremental reading, a learning technique to read multiple documents in parallel while editing, extracting, and creating flash cards out of them. 
+Pilcrow's study mode uses the same technique as the PBIR add-on of Anki (https://ankiweb.net/shared/info/947343023?cb=1797508259211), created by the same original author. Its core idea comes from Dr. Woźniak's incremental reading, a learning technique to read multiple documents in parallel while editing, extracting, and creating flash cards out of them. 
 
 Pilcrow reimagines incremental reading by treating paragraphs as the basic unit of reading. Instead of having the user manually extract paragraphs from a long document, Pilcrow detects paragraphs and create one card for each paragraph, allowing the user edit, merge, and further extract subparts from them while studying. Each card shows its paragraph in the context, with the surrounding paragraphs dimmed, so that the user stays focused and never loses track of the reading materials. By automating paragraph extraction, it aims to make reading and studying streamlined and comfortable, while facilitating comprehension. 
 

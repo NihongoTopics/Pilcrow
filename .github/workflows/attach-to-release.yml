@@ -1,0 +1,50 @@
+# Called by Linux and Windows once a published release's build and tries are done: attaches the platform's
+# downloads when they passed, or points the release notes to the latest earlier release that has them when they
+# didn't. scripts/attach-to-release.sh does both.
+name: Attach to release
+on:
+  workflow_call:
+    inputs:
+      platform:
+        type: string
+        required: true
+      guide:
+        description: Installation guide, linked at the release's tag
+        type: string
+        required: true
+      artifacts:
+        description: Names of the calling run's artifacts that hold the downloads
+        type: string
+        required: true
+      asset:
+        description: Regex for this platform's downloads in earlier releases
+        type: string
+        required: true
+      passed:
+        type: boolean
+        required: true
+
+jobs:
+  attach:
+    runs-on: ubuntu-24.04
+    # Linux and Windows both rewrite the notes; one at a time, so neither loses the other's section.
+    concurrency: release-notes-${{ github.event.release.tag_name }}
+    steps:
+      - uses: actions/checkout@v7
+      - if: inputs.passed
+        uses: actions/download-artifact@v8
+        with:
+          pattern: ${{ inputs.artifacts }}
+          path: download
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+          PLATFORM: ${{ inputs.platform }}
+          GUIDE: ${{ inputs.guide }}
+          ASSET: ${{ inputs.asset }}
+          PASSED: ${{ inputs.passed }}
+        run: |
+          files=()
+          if [ "$PASSED" = true ]; then files=(download/*); fi
+          bash scripts/attach-to-release.sh "$TAG" "$PLATFORM" "$GUIDE" "$ASSET" "${files[@]}"

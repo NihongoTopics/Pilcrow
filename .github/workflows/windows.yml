@@ -1,7 +1,11 @@
-# Builds the Windows x64 ZIP and tries it on a clean runner with scripts/smoke-windows.ps1 (Actions ▸ Windows ▸
-# Run workflow); the ZIP is the run's artifact.
+# Builds the Windows x64 ZIP and tries it on a clean runner with scripts/smoke-windows.ps1. Publishing a release runs
+# it on the release's tag and attaches the ZIP once it passes (attach-to-release.yml); Actions ▸ Windows ▸ Run
+# workflow leaves the ZIP as the run's artifact.
 name: Windows
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
 permissions:
   contents: read
 
@@ -51,3 +55,16 @@ jobs:
       - name: Import and review in the packaged app
         shell: powershell
         run: ./scripts/smoke-windows.ps1 -Archive (Get-ChildItem download/*.zip).FullName
+
+  release:
+    needs: [build, try]
+    if: ${{ !cancelled() && github.event_name == 'release' }}
+    permissions:
+      contents: write
+    uses: ./.github/workflows/attach-to-release.yml
+    with:
+      platform: Windows
+      guide: windows/INSTALL.md
+      artifacts: pilcrow-windows-x64
+      asset: 'windows-x64\.zip$'
+      passed: ${{ needs.build.result == 'success' && needs.try.result == 'success' }}

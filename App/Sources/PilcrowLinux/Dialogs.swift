@@ -311,6 +311,10 @@ enum DialogPresenter {
         observe { update() }
     }
 
+    /// The dossier whose Rename Dossier box is open; nil again once it closes, so the same dossier can be
+    /// renamed again.
+    private static var namingShown: String?
+
     /// Shows a dialog once for a request that stays set until the dialog ends it.
     private static func once(_ key: String, _ present: Bool, _ show: () -> Void) {
         if present {
@@ -398,8 +402,11 @@ enum DialogPresenter {
             }
             browser.citationsToExport = nil
         }
-        let naming = browser.namingDossier
-        once("naming-\(naming?.id ?? "")", naming != nil) { if let naming { rename(naming.id) } }
+        let naming = browser.namingDossier?.id
+        if naming != namingShown {
+            namingShown = naming
+            if let naming { rename(naming) }
+        }
     }
 
     private static func askForAddress() {
@@ -617,55 +624,6 @@ final class DateRow {
         changed(date)
     }
 }
-
-/// What a BibTeX entry type is called as a document's type (the Mac app's Citations.swift; its
-/// names are kept in the collection's media folder, so both apps share them).
-struct CitationTypeName: Hashable, Identifiable {
-    let entryType: String
-    var type: String
-    var id: String { entryType }
-
-    static let defaults: [CitationTypeName] = [
-        ("article", "Article"), ("book", "Book"), ("mvbook", "Book"), ("inbook", "Book Chapter"),
-        ("bookinbook", "Book"), ("suppbook", "Supplement"), ("booklet", "Booklet"), ("collection", "Collection"),
-        ("mvcollection", "Collection"), ("incollection", "Book Chapter"), ("suppcollection", "Supplement"),
-        ("dataset", "Dataset"), ("manual", "Manual"), ("misc", ""), ("online", "Online Resource"),
-        ("patent", "Patent"), ("periodical", "Periodical Issue"), ("suppperiodical", "Supplement"),
-        ("proceedings", "Proceedings"), ("mvproceedings", "Proceedings"), ("inproceedings", "Conference Paper"),
-        ("reference", "Reference Work"), ("mvreference", "Reference Work"), ("inreference", "Reference Article"),
-        ("report", "Report"), ("software", "Software"), ("thesis", "Thesis"), ("unpublished", "Unpublished Work"),
-        ("conference", "Conference Paper"), ("electronic", "Online Resource"), ("mastersthesis", "Master’s Thesis"),
-        ("phdthesis", "PhD Thesis"), ("techreport", "Technical Report"), ("www", "Online Resource"),
-    ].map { CitationTypeName(entryType: $0.0, type: $0.1) }
-
-    @MainActor
-    static var saved: [CitationTypeName] {
-        get {
-            let changed = CollectionModel.media.citationTypeNames
-            return defaults.map { CitationTypeName(entryType: $0.entryType, type: changed[$0.entryType] ?? $0.type) }
-        }
-        set {
-            let changed = zip(defaults, newValue).filter { $0.type != $1.type }.map { ($1.entryType, $1.type) }
-            try? CollectionModel.media.setCitationTypeNames(Dictionary(uniqueKeysWithValues: changed))
-        }
-    }
-
-    @MainActor
-    static func type(for entryType: String) -> String? {
-        saved.first { $0.entryType == entryType.lowercased() }.map(\.type.trimmed).flatMap { $0.isEmpty ? nil : $0 }
-    }
-}
-
-extension IRCitation.ReadError {
-    var explanation: String {
-        switch self {
-        case .noEntry: "It doesn’t have a BibTeX reference."
-        case .severalEntries(let count):
-            "It has \(count) references. Choose a file with only this document’s reference."
-        }
-    }
-}
-
 
 /// Get Info for a search (the Mac app's SearchInfoSheet): its name, and the search Anki makes of it, as
 /// Anki's browser shows it, to be selected or copied and searched for in Anki. Nothing in it is edited,

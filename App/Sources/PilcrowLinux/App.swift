@@ -14,6 +14,19 @@ final class App {
     private var started = false
 
     var activeWindow: UnsafeMutablePointer<GtkWindow>? { gtk_application_get_active_window(application) }
+    var hasActiveWindow: Bool { activeWindow != nil }
+
+    /// File ▸ Close Window.
+    func closeActiveWindow() {
+        if let activeWindow { gtk_window_close(activeWindow) }
+    }
+
+    /// The menu bar of every window.
+    func setMenuBar(_ model: MenuModel) {
+        let bar = PlatformActions.gMenu(model)
+        gtk_application_set_menubar(application, pl_menumodel(bar.raw))
+        g_object_unref(bar.raw)
+    }
 
     private init() {
         let adw = adw_application_new("io.github.nihongotopics.Pilcrow", G_APPLICATION_DEFAULT_FLAGS)
@@ -22,7 +35,10 @@ final class App {
 
     func run() {
         onSignal(application, "activate") { [weak self] in self?.activate() }
-        onSignal(application, "shutdown") { [weak self] in self?.collection.close() }
+        onSignal(application, "shutdown") { [weak self] in
+            self?.collection.close()
+            SavedDefaults.save()
+        }
         let status = g_application_run(pl_gapplication(application), 0, nil)
         exit(status)
     }

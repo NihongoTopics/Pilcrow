@@ -1,5 +1,4 @@
 import AnkiCore
-import CGtk
 import Foundation
 
 /// The menu bar and its commands, as the Mac app's MenuCommands: the File, Edit, View, Format, Go,
@@ -113,8 +112,8 @@ enum Commands {
         actions.add("settings", ["<Control>comma"]) { SettingsDialog.show() }
         actions.add("quit", ["<Control>q"]) { App.shared.quit() }
         // File ▸ Close Window, ⌘W on the Mac (where AppKit gives every window the command).
-        actions.add("close-window", ["<Control>w"], enabled: { App.shared.activeWindow != nil }) {
-            if let window = App.shared.activeWindow { gtk_window_close(window) }
+        actions.add("close-window", ["<Control>w"], enabled: { App.shared.hasActiveWindow }) {
+            App.shared.closeActiveWindow()
         }
         // Edit
         // Ctrl+F, GNOME's shortcut for search: the keyboard to the browser's search field.
@@ -129,7 +128,7 @@ enum Commands {
             if let view = BrowserModel.ListView(rawValue: value) { browser?.shown.view = view }
         }
         for (index, view) in BrowserModel.ListView.allCases.enumerated() {
-            pl_set_accels(App.shared.application, "app.list-view::\(view.rawValue)", "<Control>\(index + 1)", nil)
+            actions.setAccels("list-view::\(view.rawValue)", ["<Control>\(index + 1)"])
         }
         actions.add("toggle-preview", ["<Shift><Control>p"], enabled: { browser != nil }) { browser?.showsPreview.toggle() }
         actions.add("source-text", state: { review?.sourceText == true }, enabled: { review?.canToggleSource == true }) {
@@ -218,9 +217,7 @@ enum Commands {
             let labels = labelSignature
             guard labels != shownMenuBar else { return }
             shownMenuBar = labels
-            let bar = menuBar()
-            gtk_application_set_menubar(App.shared.application, pl_menumodel(bar.raw))
-            g_object_unref(bar.raw)
+            App.shared.setMenuBar(menuBar())
         }
     }
 
@@ -241,7 +238,7 @@ enum Commands {
         documents.count > 1 ? "Postpone Documents" : "Postpone Document"
     }
 
-    private static func menuBar() -> OpaquePointer {
+    private static func menuBar() -> MenuModel {
         Menu.build { bar in
             bar.submenu("_File") { file in
                 file.item("New Dossier", "new-dossier")

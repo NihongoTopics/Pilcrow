@@ -108,6 +108,8 @@ final class BrowserWindow {
 
     func present() { gtk_window_present(pl_window(window)) }
 
+    var isActive: Bool { gtk_window_is_active(pl_window(window)) != 0 }
+
     private func startUpdating() {
         let browser = browser, model = model
         // As the collection opens or closes, and as each day begins, for Today and what is due.

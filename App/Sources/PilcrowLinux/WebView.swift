@@ -91,6 +91,21 @@ final class WebView {
         webkit_web_view_reload_bypass_cache(view)
     }
 
+    /// The keyboard to the page.
+    func focus() { gtk_widget_grab_focus(widget) }
+
+    /// The address of the place before (or after) this one in the view's history, if there is one.
+    func historyURL(back: Bool) -> URL? {
+        guard let list = webkit_web_view_get_back_forward_list(view) else { return nil }
+        let item = back ? webkit_back_forward_list_get_back_item(list) : webkit_back_forward_list_get_forward_item(list)
+        guard let item, let uri = webkit_back_forward_list_item_get_uri(item) else { return nil }
+        return URL(string: String(cString: uri))
+    }
+
+    func goHistory(back: Bool) {
+        if back { webkit_web_view_go_back(view) } else { webkit_web_view_go_forward(view) }
+    }
+
     /// Lets the pages loaded run their own scripts, or not (Pilcrow's own user scripts always run).
     func allowsPageScripts(_ allows: Bool) {
         webkit_settings_set_enable_javascript_markup(webkit_web_view_get_settings(view), allows ? 1 : 0)

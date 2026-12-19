@@ -197,9 +197,15 @@ enum BundledScript {
     static let importer = load("import.js")
 
     private static func load(_ name: String) -> String {
+        #if os(Windows)
+        guard let url = Bundle.main.executableURL?.deletingLastPathComponent().appending(path: name),
+            let text = try? String(contentsOf: url, encoding: .utf8)
+        else { fatalError("\(name) isn’t beside Pilcrow.exe: build the app with scripts/build-app-windows.ps1.") }
+        #else
         guard let url = Bundle.main.resourceURL?.appending(path: name),
             let text = try? String(contentsOf: url, encoding: .utf8)
         else { fatalError("\(name) isn’t in the app’s Resources: build the app with scripts/build-app.sh.") }
+        #endif
         return text
     }
 }

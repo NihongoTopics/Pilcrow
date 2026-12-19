@@ -1,4 +1,7 @@
 import Foundation
+#if os(Windows)
+import WinSDK
+#endif
 
 /// Copies the Tier decks from one collection to another: Anki's PBIR deck to
 /// Pilcrow's IR2, or back (File ▸ Copy PBIR Decks from Anki… and to Anki…).
@@ -122,7 +125,7 @@ public enum DeckCopy {
         public let backup: URL
 
         public var errorDescription: String? {
-            #if os(Linux)
+            #if os(Linux) || os(Windows)
             return "\(reason.localizedDescription) Both collections were backed up first, in \(backup.path)."
             #else
             return "\(reason.localizedDescription) Both collections were backed up first, in \((backup.path as NSString).abbreviatingWithTildeInPath)."
@@ -135,7 +138,9 @@ public enum DeckCopy {
         for place in [source, target] {
             guard files.fileExists(atPath: place.collection.path) else { throw Failure.noCollection(place) }
             // SQLite empties the -wal file into the collection when the last connection closes.
-            let wal = (try? files.attributesOfItem(atPath: place.collection.path + "-wal")[.size] as? Int) ?? 0
+            // The size is a UInt where Foundation isn't Apple's, so `as? Int` alone would find none.
+            let walSize = try? files.attributesOfItem(atPath: place.collection.path + "-wal")[.size]
+            let wal = (walSize as? Int) ?? (walSize as? UInt).map { Int($0) } ?? 0
             guard wal == 0 else { throw Failure.notClosed(place) }
         }
 
@@ -190,6 +195,18 @@ public enum DeckCopy {
             #if os(Linux)
             // Linux: Foundation's replaceItemAt deleted the target and failed here; rename(2) replaces it in one step.
             if rename(copy.path, target.collection.path) != 0 {
+                try? files.removeItem(at: target.collection)
+                try files.moveItem(at: copy, to: target.collection)
+            }
+            #elseif os(Windows)
+            // Windows: Foundation's replaceItemAt isn't implemented there (it stops the program); MoveFileExW replaces
+            // the target in one step, as rename(2) does, copying if the staging folder is on another drive.
+            let replaced = copy.path.withCString(encodedAs: UTF16.self) { from in
+                target.collection.path.withCString(encodedAs: UTF16.self) { to in
+                    MoveFileExW(from, to, DWORD(MOVEFILE_REPLACE_EXISTING | MOVEFILE_COPY_ALLOWED | MOVEFILE_WRITE_THROUGH))
+                }
+            }
+            if !replaced {
                 try? files.removeItem(at: target.collection)
                 try files.moveItem(at: copy, to: target.collection)
             }
@@ -491,7 +508,7 @@ public enum DeckCopy {
             })
         }
         _ = try backend.exportAnkiPackage(.with {
-            $0.outPath = package.path(percentEncoded: false)
+            $0.outPath = package.corePath
             $0.options = .with {
                 $0.withScheduling = true
                 $0.withDeckConfigs = false
@@ -563,7 +580,7 @@ public enum DeckCopy {
                 + " or (type = 1 and oid in (select nid from cards where id in (\(removed))))", [[]])
         _ = try backend.removeCards(.with { $0.cardIds = before })
         _ = try backend.importAnkiPackage(.with {
-            $0.packagePath = package.path(percentEncoded: false)
+            $0.packagePath = package.corePath
             $0.options = .with {
                 $0.mergeNotetypes = false
                 // A note the target keeps (it has a card outside the Tier decks) takes the source's fields.

@@ -116,15 +116,27 @@ public final class Backend: @unchecked Sendable {
     }
 }
 
+extension URL {
+    /// A file URL's path as the system and Anki's core take it. On Windows, `path(percentEncoded: false)` has a
+    /// slash before the drive ("/C:/Users"), which Windows rejects; `path` is "C:/Users".
+    public var corePath: String {
+        #if os(Windows)
+        path
+        #else
+        path(percentEncoded: false)
+        #endif
+    }
+}
+
 extension Backend {
     /// Opens the collection at `file`, with its media folder and the media
     /// folder's database beside it, where Anki keeps them, unless given others.
     public func openCollection(at file: URL, mediaFolder: URL? = nil, mediaDatabase: URL? = nil) throws {
         let folder = file.deletingLastPathComponent()
         try openCollection(.with {
-            $0.collectionPath = file.path(percentEncoded: false)
-            $0.mediaFolderPath = (mediaFolder ?? folder.appending(path: "collection.media")).path(percentEncoded: false)
-            $0.mediaDbPath = (mediaDatabase ?? folder.appending(path: "collection.media.db2")).path(percentEncoded: false)
+            $0.collectionPath = file.corePath
+            $0.mediaFolderPath = (mediaFolder ?? folder.appending(path: "collection.media")).corePath
+            $0.mediaDbPath = (mediaDatabase ?? folder.appending(path: "collection.media.db2")).corePath
         })
     }
 

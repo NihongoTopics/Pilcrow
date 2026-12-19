@@ -82,7 +82,7 @@ button:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 50%, 
 <body class="focused">
 <div id="app">
   <header id="header" class="hidden">
-    <button id="back" title="Back" hidden>‹</button>
+    <button id="back" title="Back" aria-label="Back" hidden>‹</button>
     <div class="titles"><h1 id="title"></h1><div id="subtitle"></div></div>
     <div id="study" class="split"></div>
   </header>
@@ -156,7 +156,7 @@ const app = {
       study.appendChild(main);
       if (s.choices.length > 1) {
         const more = document.createElement("button");
-        more.className = "more"; more.textContent = "▾"; more.title = "Study";
+        more.className = "more"; more.textContent = "▾"; more.title = "Study"; more.setAttribute("aria-label", "Study");
         more.onclick = e => {
           const r = more.getBoundingClientRect();
           this.menu(r.left, r.bottom + 4, s.choices.map(c => ({title: c.title, enabled: c.enabled,

@@ -820,9 +820,23 @@ extension IRStore {
         var html = html
         return html.withUTF8 { text in
             var seen = Set<String>(), anchors: [String] = []
+            func afterPrefix(from start: Int) -> Int? {
+                guard start <= text.count - prefix.count else { return nil }
+                // The Windows C runtime has no memmem.
+                #if os(Windows)
+                for index in start...(text.count - prefix.count) where text[index] == prefix[0] {
+                    let end = index + prefix.count
+                    if text[index..<end].elementsEqual(prefix) { return end }
+                }
+                return nil
+                #else
+                guard let base = text.baseAddress,
+                      let found = memmem(base + start, text.count - start, prefix, prefix.count) else { return nil }
+                return UnsafeRawPointer(found) - UnsafeRawPointer(base) + prefix.count
+                #endif
+            }
             var start = 0
-            while start < text.count, let found = memmem(text.baseAddress! + start, text.count - start, prefix, prefix.count) {
-                let digits = UnsafeRawPointer(found) - UnsafeRawPointer(text.baseAddress!) + prefix.count
+            while let digits = afterPrefix(from: start) {
                 var end = digits
                 while end < text.count, text[end] >= 0x30, text[end] <= 0x39 { end += 1 }
                 if end > digits, end < text.count, text[end] == UInt8(ascii: "\"") {

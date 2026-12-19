@@ -12,6 +12,8 @@ import AnkiCore
 import Foundation
 #if canImport(ImageIO)
 import ImageIO
+#elseif os(Windows)
+import CWindowsImage
 #else
 import CGdkPixbuf
 #endif
@@ -20,6 +22,10 @@ import SQLite3
 func check(_ condition: Bool, _ message: String) {
     print(condition ? "ok    \(message)" : "FAIL  \(message)")
     if !condition { exit(1) }
+}
+
+func pauseForTimestamp() {
+    Thread.sleep(forTimeInterval: 0.002)
 }
 
 let folder = FileManager.default.temporaryDirectory.appending(path: "ircheck-\(UUID().uuidString)")
@@ -66,6 +72,10 @@ let tiffDestination = CGImageDestinationCreateWithData(tiff, "public.tiff" as CF
 CGImageDestinationAddImage(tiffDestination, pixels.makeImage()!, nil)
 check(CGImageDestinationFinalize(tiffDestination), "test picture made")
 let tiffData = tiff as Data
+#elseif os(Windows)
+// Windows: the test picture is made with WIC.
+let tiffData = windowsTIFF(width: 4, height: 2)
+check(!tiffData.isEmpty, "test picture made")
 #else
 // Linux: the test picture is made with gdk-pixbuf.
 let tiffData = linuxTIFF(width: 4, height: 2)
@@ -83,6 +93,8 @@ check(try texts(other0)["p1"] == "<p>y<img src=\"\(pastedFiles[0])\"></p>", "the
 let pngData = try Data(contentsOf: media.appending(path: pastedFiles[0]))
 #if canImport(ImageIO)
 check(CGImageSourceCreateWithData(pngData as CFData, nil).flatMap(CGImageSourceGetType) as String? == "public.png", "the file is a PNG")
+#elseif os(Windows)
+check(WindowsImage.fileExtension(pngData) == "png" && WindowsImage.size(of: pngData) == [4, 2], "the file is a PNG")
 #else
 check(LinuxImage.fileExtension(pngData) == "png" && LinuxImage.size(of: pngData) == [4, 2], "the file is a PNG")
 #endif
@@ -298,7 +310,7 @@ try store.setUpNotetypes()
 check(try onlyTextIsSearched(backend) && found("h2o") == ["p3"] && found("p1") == [] && texts(searched) == noteTextsBefore,
     "every note type is set to search only Text, and the notes keep their fields")
 let settled = try searchSettings(backend).mapValues(\.modified)
-sleep(1)
+try await Task.sleep(for: .seconds(1.1))  // Anki's modified time is in seconds.
 try store.setUpNotetypes()
 check(try searchSettings(backend).mapValues(\.modified) == settled, "note types already set up aren't written again")
 let filteredList = searchedList.filtered(toNotes: try store.paragraphNotes(matching: store.search(forText: "blue")))
@@ -327,7 +339,7 @@ let pictured = try store.importDocument(
     html: "<div data-ir=\"p1\"><img src=\"small.png\"><img src='large%20file.png'><img src=\"https://example.com/huge.png\"></div>",
     paragraphs: [("p1", "<p>x</p>")], source: "", deckID: 1)
 // Import names a document by the millisecond.
-usleep(2_000)
+pauseForTimestamp()
 let fromWeb = try store.importDocument(
     html: "<base href=\"https://example.com/a/page.html\"><div data-ir=\"p1\"><img src=\"pic.png\"><img src=\"//cdn.example.com/x.jpg\"></div>",
     paragraphs: [("p1", "<p>x</p>")], source: "", deckID: 1)
@@ -340,7 +352,7 @@ check(pictures.map(\.lastPathComponent) == ["small.png", "large file.png", "huge
 check(images.first { $0.id == fromWeb }?.images.map(\.absoluteString) == ["https://example.com/a/pic.png", "https://cdn.example.com/x.jpg"],
     "a web page's images, its relative ones from the web")
 check(await IRStore.largestImage(Array(pictures.prefix(2))) == pictures[1], "the largest by file size")
-usleep(2_000)
+pauseForTimestamp()
 let scanned = try store.importDocument(
     html: "<base href=\"https://example.com/\"><div data-ir=\"p1\"><IMG SRC=\"a.png\"><imgx src=\"no.png\"><img\nsrc=\"b.png\"><span data-ir=\"p1\"></span></div><div data-ir=\"p2\"><img src=\"c.png\"",
     paragraphs: [("p1", "<p>x</p>"), ("p2", "<p>y</p>")], source: "", deckID: 1)
@@ -355,11 +367,11 @@ _ = try store.today(deckID: 1)
 _ = try store.bookmarks()
 _ = try store.recentlyStudied()
 check(try store.revision() == revision, "reading the lists changes nothing they are read from")
-usleep(2_000)
+pauseForTimestamp()
 try store.save(docID: scanned, change: IRChange(html: try store.document(scanned) + " ", texts: [:]), deckID: 1)
 let afterDocument = try store.revision()
 check(afterDocument != revision, "editing a document is a new revision")
-usleep(2_000)
+pauseForTimestamp()
 try store.setBookmark(true, noteID: store.card(for: try session.nextCard(in: studiedDeck)!.card)!.noteID)
 let afterBookmark = try store.revision()
 check(afterBookmark != afterDocument, "a change to a note is a new revision")
@@ -367,7 +379,7 @@ try store.setBookmark(false, noteID: store.card(for: try session.nextCard(in: st
 // Progress and Comprehension: four paragraph cards, one each of review far ahead (interval 100 days), review soon
 // (10 days), overdue review (90 days) and relearning (100 days, after its steps).
 // Import names a document by the millisecond.
-usleep(2_000)
+pauseForTimestamp()
 let progressed = try store.importDocument(
     html: (1...4).map { "<div data-ir=\"p\($0)\"><p>\($0)</p></div>" }.joined(),
     paragraphs: (1...4).map { ("p\($0)", "<p>\($0)</p>") }, source: "", deckID: 1)
@@ -593,7 +605,7 @@ check(try store.move(docID: docID, to: tier3) == 0 && store.document(docID) == d
 // Tiers: each Tier's documents, those with new cards first in the order of their first new card (not the order they
 // were imported in), then those with none; a document whose cards are in no Tier is in none.
 _ = try store.move(docID: progressed, to: tier3)
-usleep(2_000)
+pauseForTimestamp()
 let later = try store.importDocument(html: "<div data-ir=\"p1\"><p>z</p></div>", paragraphs: [("p1", "<p>z</p>")], source: "", deckID: tier3)
 _ = try backend.updateCards(.with {
     var card = try backend.getCard(.with { $0.cid = try store.contents(of: later).paragraphs[0].card.id })
@@ -672,7 +684,7 @@ check(try doomedCards.allSatisfy { try store.deletedCards()[$0]?.document == doo
 check(try store.deleteDocument(doomed) == 0, "deleting it again changes nothing")
 
 // Make Missing Paragraph Cards: a paragraph whose card was discarded gets a new paragraph card; the others stay.
-usleep(2_000)
+pauseForTimestamp()
 let mended = try store.importDocument(
     html: (1...3).map { "<div data-ir=\"p\($0)\"><p>Part \($0).</p></div>" }.joined(),
     paragraphs: (1...3).map { ("p\($0)", "<p>Part \($0).</p>") }, source: "", deckID: tier3)
@@ -837,7 +849,7 @@ check(try bylineOf(nil) == nil, "no line, no byline")
 // answer at the time given), into the states given here. p1 into a learning step of 7 days 10 days ago (logged as
 // 7 days, as a review's interval is), then into review with an interval of 70 days 3 days ago; p2 into review with
 // 5 days 20 days ago, and overdue since; p3 into review with 30 days 8 days ago, and deleted today.
-usleep(2_000)
+pauseForTimestamp()
 let historied = try store.importDocument(
     html: (1...3).map { "<div data-ir=\"p\($0)\"><p>\($0)</p></div>" }.joined(),
     paragraphs: (1...3).map { ("p\($0)", "<p>\($0)</p>") }, source: "", deckID: 1)
@@ -977,7 +989,7 @@ for (minutes, id) in [(1, recentP2.card.id), (2, recentCloze.id), (3, recentP2.c
         $0.answeredAtMillis = Int64(Date.now.timeIntervalSince1970 * 1000) + 3_600_000 + Int64(minutes) * 60_000
     })
 }
-usleep(2_000)
+pauseForTimestamp()
 let yesterdays = try store.importDocument(
     html: (1...2).map { "<div data-ir=\"p\($0)\"><p>\($0)</p></div>" }.joined(),
     paragraphs: (1...2).map { ("p\($0)", "<p>\($0)</p>") }, source: "", deckID: 1)
@@ -1006,7 +1018,7 @@ check(recent.cards.prefix(2).map { recent.cardLastStudied[$0.id] } == recentTime
     && recentListed.cardLastStudied[recentCloze.id] == recentTimes[1]
     && recentListed.cardLastStudied[recentP1.card.id] != recentTimes[1],
     "Last Studied: a card's is its own last, the same in Recently Studied and a list")
-usleep(2_000)
+pauseForTimestamp()
 let rescheduled = try store.importDocument(
     html: "<div data-ir=\"p1\"><p>z</p></div>", paragraphs: [("p1", "<p>z</p>")], source: "", deckID: 1)
 let rescheduledCard = try store.contents(of: rescheduled).paragraphs[0].card.id
@@ -1022,7 +1034,7 @@ check(try backend.getReviewLogs(.with { $0.cid = rescheduledCard }).entries.coun
 // overdue, p2 young and a leech, suspended and tagged as Anki tags it, as is p1; p1 and p2 each have a new Basic card. All
 // but p1 start over as new cards after every other new card: the paragraph cards in the document's order (p3, p2), then
 // the Basic cards by their paragraph (p1's, p2's). p2's note loses the leech tag; p1's, not reset, keeps it.
-usleep(2_000)
+pauseForTimestamp()
 let postponedDoc = try store.importDocument(
     html: ["p1", "p3", "p2"].map { "<div data-ir=\"\($0)\"><p>\($0)</p></div>" }.joined(),
     paragraphs: ["p1", "p3", "p2"].map { ($0, "<p>\($0)</p>") }, source: "", deckID: 1)
@@ -1099,11 +1111,11 @@ _ = try backend.restoreBuriedAndSuspendedCards(.with { $0.cids = [keptBefore.id]
 // Study Next: of two documents imported one after the other, the second's new cards become the first new cards there
 // are, in their order, and every other new card keeps its order after them; a card of it that isn't new stays as it is.
 // Both documents then keep the order they have among themselves, whichever is named first.
-usleep(2_000)
+pauseForTimestamp()
 let laterDoc = try store.importDocument(
     html: ["p1", "p2"].map { "<div data-ir=\"\($0)\"><p>\($0)</p></div>" }.joined(),
     paragraphs: ["p1", "p2"].map { ($0, "<p>\($0)</p>") }, source: "", deckID: 1)
-usleep(2_000)
+pauseForTimestamp()
 let nextDoc = try store.importDocument(
     html: ["p1", "p2", "p3"].map { "<div data-ir=\"\($0)\"><p>\($0)</p></div>" }.joined(),
     paragraphs: ["p1", "p2", "p3"].map { ($0, "<p>\($0)</p>") }, source: "", deckID: 1)
@@ -1133,7 +1145,7 @@ check(try store.studyNext(docIDs: [postponedDoc]) == 4 && store.studyNext(docIDs
 // Postpone Automatically: a document in Tier 3 is postponed and moves to Tier 4 with all its cards; one in Tier 8 is
 // postponed and stays in Tier 8.
 for (from, to) in [(2, 3), (7, 7)] {
-    usleep(2_000)
+    pauseForTimestamp()
     let doc = try store.importDocument(
         html: ["p1", "p2"].map { "<div data-ir=\"\($0)\"><p>\($0)</p></div>" }.joined(),
         paragraphs: ["p1", "p2"].map { ($0, "<p>\($0)</p>") }, source: "", deckID: decks[IRDecks.tiers[from]]!)
@@ -1150,7 +1162,7 @@ for (from, to) in [(2, 3), (7, 7)] {
 // tomorrow through the day after, in their order, as evenly as they go (two, then one), each with an interval of 59
 // days; p1 stays as it is. They are review cards never studied: not in R, so Progress counts p1 alone, out of the
 // four paragraph cards, and Reminders lists the document. Setting it again keeps their order.
-usleep(2_000)
+pauseForTimestamp()
 let reminderDoc = try store.importDocument(
     html: ["p1", "p2", "p3", "p4"].map { "<div data-ir=\"\($0)\"><p>\($0)</p></div>" }.joined(),
     paragraphs: ["p1", "p2", "p3", "p4"].map { ($0, "<p>\($0)</p>") }, source: "", deckID: 1)
@@ -1186,7 +1198,7 @@ check(try store.setReminder(docID: reminderDoc, from: dayAfter, through: dayAfte
 // due in about 47 days (43 to 51), the cards spread over those days, few on a day that already has many reviews, and
 // none of a note buried for another. They are studied today, but today's limits stay as they were.
 func newDocument(_ paragraphs: Int, in deckID: Int64) throws -> String {
-    usleep(2_000)
+    pauseForTimestamp()
     return try store.importDocument(
         html: (1...paragraphs).map { "<div data-ir=\"p\($0)\"><p>\($0)</p></div>" }.joined(),
         paragraphs: (1...paragraphs).map { ("p\($0)", "<p>\($0)</p>") }, source: "", deckID: deckID)
@@ -1380,7 +1392,7 @@ func exists(_ name: String, in folder: URL) -> Bool { FileManager.default.fileEx
 let (gone, finished, trashedInAnki) = try with(pilcrowPlace) { backend, store in
     let tier8 = try IRDecks.ensure(backend)[IRDecks.tiers[7]]!
     func document(_ text: String) throws -> String {
-        usleep(2_000)  // Import names a document by the time in milliseconds.
+        pauseForTimestamp()  // Import names a document by the time in milliseconds.
         return try store.importDocument(
             html: "<div data-ir=\"p1\"><p>\(text)</p></div>", paragraphs: [("p1", "<p>\(text)</p>")], source: "", deckID: tier8)
     }
@@ -1470,7 +1482,15 @@ check((try? IRCitation(bibtex: "@comment{only a comment}")) == nil
 try FileManager.default.removeItem(at: folder)
 print("all checks passed")
 
-#if !canImport(ImageIO)
+#if os(Windows)
+/// Windows: a small TIFF picture, made with WIC, for the paste check.
+func windowsTIFF(width: Int32, height: Int32) -> Data {
+    var tiff = PilcrowImageBytes(bytes: nil, length: 0)
+    guard pilcrow_image_solid_tiff(width, height, 0xff33_6699, &tiff) != 0 else { return Data() }
+    defer { pilcrow_image_free(tiff) }
+    return Data(bytes: tiff.bytes, count: tiff.length)
+}
+#elseif !canImport(ImageIO)
 /// Linux: a small TIFF picture, made with gdk-pixbuf, for the paste check.
 func linuxTIFF(width: Int32, height: Int32) -> Data {
     guard let image = gdk_pixbuf_new(GDK_COLORSPACE_RGB, 1, 8, width, height) else { return Data() }

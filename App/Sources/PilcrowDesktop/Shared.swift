@@ -2,7 +2,7 @@ import AnkiCore
 import Foundation
 
 // The Mac app's menu command types (PilcrowApp.swift, ReviewView.swift), which live in its
-// SwiftUI files; the same code, for the Linux menus and windows.
+// SwiftUI files; the same code, for the Linux and Windows menus and windows.
 
 @MainActor
 struct BookmarkCommand {

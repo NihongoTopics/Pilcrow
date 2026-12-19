@@ -62,7 +62,9 @@ final class StudyWindow {
             menu.item("Cloze", "create-cloze")
             for kind in Commands.createKinds { menu.item(kind.title, "create::\(kind.rawValue)") }
         }
-        gtk_menu_button_set_menu_model(pl_menubutton(create), pl_menumodel(createMenu.raw))
+        let createGMenu = PlatformActions.gMenu(createMenu)
+        gtk_menu_button_set_menu_model(pl_menubutton(create), pl_menumodel(createGMenu.raw))
+        g_object_unref(createGMenu.raw)
         gtk_header_bar_pack_end(pl_headerbar(header), create)
         gtk_window_set_titlebar(pl_window(window), header)
 
@@ -253,16 +255,3 @@ final class StudyWindow {
     }
 }
 
-/// The collection's alerts, one at a time (the Mac app's alerts modifier).
-@MainActor
-enum AlertQueue {
-    private(set) static var showing = false
-
-    static func show(_ alert: CollectionModel.AlertText, over window: Widget?, done: @escaping () -> Void) {
-        showing = true
-        Alert.show(alert.title, alert.message.isEmpty ? nil : alert.message, over: window) {
-            showing = false
-            done()
-        }
-    }
-}

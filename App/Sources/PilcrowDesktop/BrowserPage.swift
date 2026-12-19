@@ -1,5 +1,4 @@
 import AnkiCore
-import CGtk
 import Foundation
 
 /// The browser's middle column (BrowserView's DocumentPane): the page's header with its Study button,
@@ -24,7 +23,7 @@ final class BrowserPage {
         case none, titles, info, cards, paragraphs, page, tiers
     }
 
-    func focus() { gtk_widget_grab_focus(web.widget) }
+    func focus() { web.focus() }
 
     func start(_ browser: BrowserModel) {
         self.browser = browser
@@ -316,7 +315,7 @@ final class BrowserPage {
         case "focus":
             // The page's focus can be reported after another window (a study window the page's Study
             // button opened) has become the active one; it is the browser's only while its window is.
-            if gtk_window_is_active(pl_window(BrowserWindow.shared.window)) != 0 { Focus.shared.window = .browser }
+            if BrowserWindow.shared.isActive { Focus.shared.window = .browser }
         default:
             break
         }
@@ -356,7 +355,7 @@ final class BrowserPage {
 
     private func menu(_ ids: [String], _ x: Double, _ y: Double) {
         guard let list else { return }
-        let menu: OpaquePointer?
+        let menu: MenuModel?
         switch kind {
         case .titles, .tiers:
             menu = ContextMenu.forDocuments(list.documents.map(\.id).filter(ids.contains))

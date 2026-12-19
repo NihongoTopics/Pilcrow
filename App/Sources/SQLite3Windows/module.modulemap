@@ -1,0 +1,7 @@
+// Windows: the Windows SDK's SQLite (winsqlite3.dll) in place of Apple's SQLite3 module, with the three
+// calls ircheck makes, which Sources/SQLite3 declares for Linux.
+module SQLite3 {
+    header "../SQLite3/sqlite3_min.h"
+    link "winsqlite3"
+    export *
+}

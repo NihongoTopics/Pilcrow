@@ -1,0 +1,45 @@
+# Builds the Mac app and runs the collection checks. Runs on every push to main and pull request, so
+# main is always known to build on the Mac too; also Actions ▸ macOS ▸ Run workflow. The release .app
+# is still made by scripts/build-app.sh on a Mac; this only proves the commit builds and passes ircheck.
+name: macOS
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v7
+      - name: Show the toolchain
+        run: |
+          sw_vers
+          xcodebuild -version
+          swift --version
+      - name: Install protoc and build protoc-gen-swift
+        run: |
+          brew install protobuf
+          protoc --version
+          # 1.38.1, the version App/Package.swift pins SwiftProtobuf to; a newer plugin's output may not match it.
+          git clone --branch 1.38.1 --depth 1 https://github.com/apple/swift-protobuf "$RUNNER_TEMP/swift-protobuf"
+          swift build --package-path "$RUNNER_TEMP/swift-protobuf" -c release --product protoc-gen-swift
+          echo "$RUNNER_TEMP/swift-protobuf/.build/release" >> "$GITHUB_PATH"
+      - name: Install Rust
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: Build Anki's core
+        run: scripts/build-core.sh
+      - name: Build the app and run the checks
+        run: |
+          swift build --package-path App -c release --product Pilcrow
+          swift build --package-path App -c release --product ircheck
+          bin=$(swift build --package-path App -c release --show-bin-path)
+          "$bin/ircheck"

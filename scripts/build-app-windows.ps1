@@ -51,6 +51,11 @@ if ($LASTEXITCODE) { throw 'Could not locate the Windows executable.' }
 # The version is build-app.sh's, so the Mac, Linux and Windows downloads share it.
 $releaseLine = Select-String -LiteralPath (Join-Path $root 'scripts\build-app.sh') -Pattern '^release=(.+)$' | Select-Object -First 1
 $release = $releaseLine.Matches[0].Groups[1].Value
+# App.version (the About window) has to say the same.
+$appSwift = Join-Path $root 'App\Sources\PilcrowWindows\App.swift'
+if (-not (Select-String -LiteralPath $appSwift -SimpleMatch "static let version = `"$release`"" -Quiet)) {
+    throw "App.version in App/Sources/PilcrowWindows/App.swift is not $release."
+}
 $arch = if ($swiftVersion -match 'aarch64-unknown-windows') { 'arm64' } else { 'x64' }
 $variant = if ($Configuration -eq 'debug') { '-debug' } else { '' }
 $label = "Pilcrow-$release-windows-$arch$variant"

@@ -48,7 +48,7 @@ let package = Package(
 #if os(Linux) || os(Windows)
 let sharedFiles: Set = [
     "BrowserItems.swift", "BrowserList.swift", "BrowserModel.swift", "CollectionModel.swift", "ReviewModel.swift",
-    "DocumentInfoDraft.swift", "DocumentImport.swift", "IRPage.swift", "IRPageScript.swift", "Text.swift",
+    "DocumentInfoDraft.swift", "DocumentImport.swift", "IRPage.swift", "IRPageScript.swift", "MenuItems.swift", "Text.swift",
 ]
 
 /// The folders and files in one of Sources' folders, but for some: a target made of several folders names

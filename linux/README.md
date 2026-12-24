@@ -3,11 +3,11 @@
 Pilcrow for Linux keeps the Mac app's code below its windows: Anki's Rust core
 (bridge/), AnkiCore, and the logic files in App/Sources/Pilcrow (BrowserModel,
 BrowserItems, BrowserList, CollectionModel, ReviewModel, IRPage, IRPageScript,
-Text, DocumentImport, DocumentInfoDraft). App/Package.swift compiles them on
-Linux into the product PilcrowLinux, together with App/Sources/PilcrowLinux,
-which draws the windows with GTK 4 and libadwaita and the pages (lists, cards,
-documents, statistics) with WebKitGTK 6.0. App/Sources/CGtk is the C module that
-gives Swift those libraries.
+MenuItems, Text, DocumentImport, DocumentInfoDraft). App/Package.swift compiles
+them on Linux into the product PilcrowLinux, together with
+App/Sources/PilcrowLinux, which draws the windows with GTK 4 and libadwaita and
+the pages (lists, cards, documents, statistics) with WebKitGTK 6.0.
+App/Sources/CGtk is the C module that gives Swift those libraries.
 
 The Mac's files are written for the Mac alone, with no condition for Linux in
 them. What they use and Linux doesn't have, Linux gives them under the same name:

@@ -467,7 +467,8 @@ extension [Anki_Cards_Card] {
 /// into place, which changes the folder's time; and a new day makes cards overdue.
 public struct IRRevision: Sendable, Equatable {
     let collection: Int64
-    let media: Date?
+    /// The documents, the dossiers and the favorites are read from the media folder alone.
+    public let media: Date?
     let day: UInt32
 }
 

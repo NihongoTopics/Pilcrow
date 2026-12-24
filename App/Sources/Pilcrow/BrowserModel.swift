@@ -393,15 +393,20 @@ final class BrowserModel {
         if contentsRevision != revision { await loadContents() }
     }
 
-    /// If what the lists are read from has changed, reads the documents, the dossiers and the
-    /// bookmarks again and forgets the lists read. The dossiers and the favorites are read as they are
-    /// put in place, as they are written where they are changed (save), so neither misses the other.
+    /// If what the lists are read from has changed, reads the bookmarks again and forgets the lists read;
+    /// and if the media folder has, the documents, the dossiers and the favorites, which a change to the
+    /// cards alone (Change Tier, Study Next) leaves as they were. The dossiers and the favorites are read as
+    /// they are put in place, as they are written where they are changed (save), so neither misses the other.
     private func readChanges(_ store: IRStore) async throws {
         let revision = try await inBackground { try store.revision() }
         guard revision != self.revision else { return }
-        let read = try await inBackground { (try store.documents(), try store.bookmarks()) }
-        (dossiers, favorites) = (try store.dossiers(), try store.favorites())
-        (documents, bookmarks) = read
+        let bookmarks = try await inBackground { try store.bookmarks() }
+        if revision.media != self.revision?.media {
+            let documents = try await inBackground { try store.documents() }
+            (dossiers, favorites) = (try store.dossiers(), try store.favorites())
+            self.documents = documents
+        }
+        self.bookmarks = bookmarks
         self.revision = revision
         reads = [:]
         keepSelectionShown()

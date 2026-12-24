@@ -86,7 +86,6 @@ final class StudyWindow {
 
     private func closed() {
         opened = false
-        if let review = model.review { Task { await review.finish() } }
         model.studying = false
         if Focus.shared.window == .study { Focus.shared.window = .other }
     }

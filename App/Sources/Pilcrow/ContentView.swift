@@ -69,12 +69,7 @@ struct ContentView: View {
                 // A save of the card that failed, one alert after another, as the browser tells of a failed import.
                 .alerts(Bindable(model).studyAlerts)
                 .onAppear { model.studying = true }
-                .onDisappear {
-                    // Closing the window finishes studying; the paragraph and fields written on the card are saved
-                    // first, by the card's model, which holds its page until then.
-                    if let review = model.review { Task { await review.finish() } }
-                    model.studying = false
-                }
+                .onDisappear { model.studying = false }
         }
     }
 }

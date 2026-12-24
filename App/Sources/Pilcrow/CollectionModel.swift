@@ -47,6 +47,7 @@ final class CollectionModel {
     private(set) var deck: Anki_Decks_DeckNameId?
     /// Pilcrow's decks by name: IR2 and its Tiers.
     private(set) var deckIDs: [String: Int64] = [:]
+    /// Why the collection couldn't be opened, until it can be.
     private(set) var error: String?
     /// Whether the study window is open. Studying starts when it opens and
     /// ends when it closes, so the Study menu applies only while it is open.
@@ -57,13 +58,20 @@ final class CollectionModel {
                 startReview()
             } else {
                 // Closing the study window ends studying, and the next session is Anki's queue unless chosen otherwise.
-                let wasCustom = source != .queue
+                let (left, wasCustom) = (review, source != .queue)
                 review = nil
                 // Alerts the study window didn't show go to the browser's.
                 alerts += studyAlerts
                 studyAlerts = []
                 source = .queue
-                if wasCustom { Task { await emptyCustomStudy() } }
+                emptying = wasCustom
+                Task {
+                    // The paragraph and fields written on the card are saved first, by the card's model,
+                    // which holds its page until then.
+                    await left?.finish()
+                    // A list chosen meanwhile empties the session itself, as it is built.
+                    if wasCustom, source == .queue { await emptyCustomStudy() } else { emptying = false }
+                }
             }
         }
     }
@@ -218,6 +226,7 @@ final class CollectionModel {
     @ObservationIgnored private var launched = false
 
     func open() async {
+        error = nil
         do {
             // Anki's own strings (intervals, "Answer Card") in the app's language.
             let backend = try Backend(preferredLanguages: Bundle.main.preferredLocalizations)
@@ -275,7 +284,7 @@ final class CollectionModel {
         do {
             try await readHealth(of: today, store)
         } catch {
-            self.error = error.localizedDescription
+            alerts.append(AlertText(title: "Couldn’t read the collection’s Health", message: error.localizedDescription))
         }
         await applyLimits()
         self.day = today
@@ -305,7 +314,7 @@ final class CollectionModel {
                 return (try limits.base(), try limits.today())
             }
         } catch {
-            self.error = error.localizedDescription
+            alerts.append(AlertText(title: "Couldn’t set today’s study limits", message: error.localizedDescription))
         }
         // Tiers' new cards come at the new limits.
         browser.scheduleTiers()
@@ -361,7 +370,7 @@ final class CollectionModel {
         do {
             try await inBackground { try session.emptyCustomStudy() }
         } catch {
-            self.error = error.localizedDescription
+            alerts.append(AlertText(title: "Couldn’t return the cards to their Tiers", message: error.localizedDescription))
         }
     }
 

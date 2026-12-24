@@ -187,8 +187,8 @@ final class ReviewModel {
         guard phase == .answer, let card, !busy else { return }
         busy = true
         defer { busy = false }
-        await leavePage()
         let taken = Int(Date.now.timeIntervalSince(shownAt) * 1000)
+        await leavePage()
         // Postpone Automatically: Not Yet on a card of a document that met a condition before it.
         let rule = autoPostpone
         let docID = rating == .again && rule.isOn ? irCard?.docID : nil
@@ -222,8 +222,8 @@ final class ReviewModel {
         guard phase == .answer, let card, !busy else { return }
         busy = true
         defer { busy = false }
-        await leavePage()
         let taken = Int(Date.now.timeIntervalSince(shownAt) * 1000)
+        await leavePage()
         await commitDraft()
         let store = store
         do {
@@ -284,7 +284,7 @@ final class ReviewModel {
             // is the same document's.
             moved(irCard.docID, to: deckID)
         } catch {
-            phase = .failed(error.localizedDescription)
+            report(.init(title: "Couldn’t change the document’s Tier", message: error.localizedDescription))
         }
     }
 
@@ -304,7 +304,9 @@ final class ReviewModel {
             // If another card is shown by now, only if it is the same note's.
             bookmarkChanged(noteID: irCard.noteID, to: bookmark)
         } catch {
-            phase = .failed(error.localizedDescription)
+            report(.init(
+                title: bookmark ? "Couldn’t bookmark the card" : "Couldn’t remove the bookmark",
+                message: error.localizedDescription))
         }
     }
 

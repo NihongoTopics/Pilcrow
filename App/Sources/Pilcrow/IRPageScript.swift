@@ -365,7 +365,7 @@ extension IRPage {
             send({ cmd: "save", op: "save", doc: IR.card.doc, para: IR.card.para, change: { html, ...irTexts(copy, [IR.card.para]) } });
         }
 
-        // The card is being left (Flip, a rating, closing the window, quitting): returns
+        // The card is being left (Flip, a rating, another session, closing the window): returns
         // the pending save as JSON, if any, instead of sending it, and saves nothing after that.
         function irLeave() {
             let message = null;

@@ -284,7 +284,7 @@ final class ReviewModel {
             // is the same document's.
             moved(irCard.docID, to: deckID)
         } catch {
-            report(.init(title: "Couldn’t change the document’s Tier", message: error.localizedDescription))
+            phase = .failed(error.localizedDescription)
         }
     }
 
@@ -304,9 +304,7 @@ final class ReviewModel {
             // If another card is shown by now, only if it is the same note's.
             bookmarkChanged(noteID: irCard.noteID, to: bookmark)
         } catch {
-            report(.init(
-                title: bookmark ? "Couldn’t bookmark the card" : "Couldn’t remove the bookmark",
-                message: error.localizedDescription))
+            phase = .failed(error.localizedDescription)
         }
     }
 

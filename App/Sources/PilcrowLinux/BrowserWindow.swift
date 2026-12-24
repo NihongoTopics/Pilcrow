@@ -122,7 +122,7 @@ final class BrowserWindow {
         observe { [weak self] in self?.updateSidebar() }
         observe { [weak self] in
             guard let self else { return }
-            let shows = self.browser.showsPreview
+            let shows = PreviewColumn.shared.isShown
             if (gtk_widget_get_visible(self.preview.widget) != 0) != shows {
                 gtk_widget_set_visible(self.preview.widget, shows ? 1 : 0)
             }

@@ -130,7 +130,7 @@ enum Commands {
         for (index, view) in BrowserModel.ListView.allCases.enumerated() {
             actions.setAccels("list-view::\(view.rawValue)", ["<Control>\(index + 1)"])
         }
-        actions.add("toggle-preview", ["<Shift><Control>p"], enabled: { browser != nil }) { browser?.showsPreview.toggle() }
+        actions.add("toggle-preview", ["<Shift><Control>p"], enabled: { browser != nil }) { PreviewColumn.shared.isShown.toggle() }
         actions.add("source-text", state: { review?.sourceText == true }, enabled: { review?.canToggleSource == true }) {
             review?.toggleSourceText()
         }
@@ -223,7 +223,7 @@ enum Commands {
 
     private static var labelSignature: String {
         [
-            browser?.showsPreview == false ? "show" : "hide",
+            !PreviewColumn.shared.isShown ? "show" : "hide",
             bookmark.title,
             FavoriteCommand.title(browser, browser?.shownPage.map { [$0] } ?? []),
             postponeTitle(selected),
@@ -292,7 +292,7 @@ enum Commands {
             bar.submenu("_View") { view in
                 for item in BrowserModel.ListView.allCases { view.item(item.title, "list-view::\(item.rawValue)") }
                 view.divider()
-                view.item(browser?.showsPreview == false ? "Show Preview" : "Hide Preview", "toggle-preview")
+                view.item(!PreviewColumn.shared.isShown ? "Show Preview" : "Hide Preview", "toggle-preview")
                 view.divider()
                 view.item("Source Text", "source-text")
             }

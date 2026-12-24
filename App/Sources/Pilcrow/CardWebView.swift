@@ -1,5 +1,4 @@
 import AnkiCore
-import ImageIO
 import SwiftUI
 import Synchronization
 import UniformTypeIdentifiers
@@ -213,28 +212,10 @@ final class ImageSizes: Sendable {
                 sizes[path] = size
                 continue
             }
-            let size = Self.size(of: file)
+            let size = IRPicture.size(of: file)
             known.withLock { $0[path] = size }
             sizes[path] = size
         }
         return sizes
-    }
-
-    static func size(of file: URL) -> [Int]? {
-        CGImageSourceCreateWithURL(file as CFURL, nil).flatMap(size)
-    }
-
-    static func size(of data: Data) -> [Int]? {
-        CGImageSourceCreateWithData(data as CFData, nil).flatMap(size)
-    }
-
-    /// Width and height as the image is drawn, turned as its orientation says.
-    private static func size(of source: CGImageSource) -> [Int]? {
-        guard let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-            let width = properties[kCGImagePropertyPixelWidth] as? Int,
-            let height = properties[kCGImagePropertyPixelHeight] as? Int, width > 0, height > 0
-        else { return nil }
-        let orientation = properties[kCGImagePropertyOrientation] as? Int ?? 1
-        return (5...8).contains(orientation) ? [height, width] : [width, height]
     }
 }

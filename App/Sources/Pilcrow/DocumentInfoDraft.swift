@@ -1,8 +1,6 @@
 import AnkiCore
 import Foundation
-#if canImport(SwiftUI)
 import SwiftUI
-#endif
 
 /// A document's title, authors, date, subject, classification, source URL,
 /// type, comments, PDF and citation as Get Info edits them, in the browser and

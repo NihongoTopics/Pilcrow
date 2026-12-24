@@ -1,5 +1,5 @@
 // Windows only: what ImageIO does for Pilcrow on the Mac and gdk-pixbuf on Linux, with the Windows
-// Imaging Component (WIC). The Swift side is AnkiCore's WindowsImage.
+// Imaging Component (WIC). The Swift side is AnkiCoreWindows/IRPicture.swift.
 
 #ifndef CWINDOWSIMAGE_H
 #define CWINDOWSIMAGE_H
@@ -26,9 +26,6 @@ int pilcrow_image_file_size(const char *utf8_path, int32_t *width, int32_t *heig
 
 /// A file extension for the bytes' picture format ("png", "jpg", "gif", "tiff", "bmp", ...), in out (NUL-terminated).
 int pilcrow_image_extension(const uint8_t *data, size_t length, char out[16]);
-
-/// A picture of one colour (0xAARRGGBB), as TIFF, for checking what is pasted in.
-int pilcrow_image_solid_tiff(int32_t width, int32_t height, uint32_t argb, PilcrowImageBytes *out);
 
 void pilcrow_image_free(PilcrowImageBytes bytes);
 

@@ -236,24 +236,11 @@ final class WebPage {
     }
 
     /// Loads HTML; iterating the result waits for the load to finish.
-    ///
-    /// Only DocumentImport loads HTML in a WebPage, and on the Mac it loads a page whose HTML has no
-    /// article in a page whose frames a timer stands in for (DocumentImport.pageWithFrames), as WebKit
-    /// draws no frames for a page with no view and the article an X page draws at its next frame would
-    /// never show. That page is made only where WebKit's WebPage is, so here the same test picks it:
-    /// when Readability finds no article in the HTML, the same timer is put in before the page loads.
-    /// WebKitGTK draws no frames for this view either, as it is never shown.
     func load(html: String, baseURL: URL) -> AsyncThrowingStream<Void, Error> {
         let web = web
         return AsyncThrowingStream { continuation in
             Task { @MainActor in
                 do {
-                    let url = baseURL.scheme == "http" || baseURL.scheme == "https" ? baseURL.absoluteString : ""
-                    if try await web.call(
-                        BundledScript.readability + BundledScript.importer + "\nreturn !!irReadArticle(source, url).error;",
-                        ["source": html, "url": url]) as? Bool == true {
-                        web.addUserScript(WebPage.frames)
-                    }
                     web.load(html: html, baseURL: baseURL)
                     try await web.waitForLoad()
                     continuation.finish()
@@ -263,12 +250,6 @@ final class WebPage {
             }
         }
     }
-
-    /// DocumentImport.pageWithFrames's stand-in for the frames.
-    private static let frames = """
-        window.requestAnimationFrame = (callback) => setTimeout(() => callback(performance.now()), 16);
-        window.cancelAnimationFrame = clearTimeout;
-        """
 
     func callJavaScript(_ body: String, arguments: [String: Any] = [:], contentWorld: ContentWorld = .page) async throws -> Any? {
         try await web.call(body, arguments)

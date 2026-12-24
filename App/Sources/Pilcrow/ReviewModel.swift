@@ -1,9 +1,7 @@
 import AnkiCore
-#if canImport(SwiftUI)
-import SwiftUI
-#endif
 import Foundation
 import Observation
+import SwiftUI
 
 /// Studying one deck: which side of which card is showing, and the actions
 /// the answer controls, keyboard and menus call.

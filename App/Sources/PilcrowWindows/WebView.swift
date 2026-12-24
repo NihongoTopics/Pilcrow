@@ -527,10 +527,6 @@ final class WebPage {
 
     init() {
         web.widget.isHidden = true
-        web.addUserScript("""
-            window.requestAnimationFrame = callback => setTimeout(() => callback(performance.now()), 16);
-            window.cancelAnimationFrame = clearTimeout;
-            """)
         web.load(html: "<!doctype html><meta charset=utf-8>", baseURL: nil)
         let web = web
         startup = Task { try await web.waitForLoad() }

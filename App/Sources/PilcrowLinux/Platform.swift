@@ -105,7 +105,7 @@ final class ImageSizes: @unchecked Sendable {
                 if let cached { sizes[path] = cached }
                 continue
             }
-            let size = LinuxImage.size(of: file)
+            let size = IRPicture.size(of: file)
             lock.lock()
             known[path] = size
             lock.unlock()
@@ -113,8 +113,6 @@ final class ImageSizes: @unchecked Sendable {
         }
         return sizes
     }
-
-    static func size(of data: Data) -> [Int]? { LinuxImage.size(of: data) }
 }
 
 /// The collection's media folder at ankimedia://media/, the card page's base URL (MediaSchemeHandler on the Mac).

@@ -1,13 +1,13 @@
 import CGtk
 import Foundation
 
-/// Decoding a file's or page's bytes on Linux, as DocumentImport.decode does on the Mac (the add-on's
+/// Decoding a file's or page's bytes on Linux, as Pilcrow/TextDecoding.swift does on the Mac (the add-on's
 /// decode_text): the byte order mark; else the labels given (server's charset, the page's <meta>) and
 /// UTF-8, the first that reads; else a guess; else Windows-1252. Labels mean what they mean to browsers
 /// (the WHATWG Encoding Standard, as the add-on's _WHATWG_LABELS); the text is converted by GLib's
 /// iconv, since Foundation on Linux lacks most of these encodings. The guess differs from the Mac's
 /// (NSString's detector): EUC-JP, then Shift_JIS (Windows'), each only if every byte reads.
-enum LinuxText {
+enum TextDecoding {
     static func decode(_ data: Data, labels: [String?]) -> String {
         let marks: [([UInt8], String)] = [([0xEF, 0xBB, 0xBF], "UTF-8"), ([0xFE, 0xFF], "UTF-16BE"), ([0xFF, 0xFE], "UTF-16LE")]
         for (bom, name) in marks where data.starts(with: bom) {

@@ -1,13 +1,5 @@
-#if canImport(CryptoKit)
 import CryptoKit
-#else
-import Crypto  // Linux: swift-crypto, which has CryptoKit's SHA256
-#endif
 import Foundation
-#if canImport(ImageIO)
-import ImageIO
-import UniformTypeIdentifiers
-#endif
 import Synchronization
 
 /// A card of one of IR2's note types, all of which point into a document.
@@ -226,26 +218,11 @@ public final class IRStore: Sendable {
     }
 
     /// A picture as it is stored, with its file extension: as it is if it is
-    /// in a format web pages use, else as PNG; nil if ImageIO can't read it.
+    /// in a format web pages use, else as PNG; nil if it can't be read.
     private static func storable(_ data: Data, subtype: String) -> (Data, String)? {
         let kept = ["png": "png", "jpeg": "jpg", "jpg": "jpg", "gif": "gif", "webp": "webp", "svg+xml": "svg"]
         if let ext = kept[subtype] { return (data, ext) }
-        #if os(Windows)
-        // Windows: WIC in place of ImageIO (WindowsImage.swift), turned as its orientation says.
-        return WindowsImage.png(data).map { ($0, "png") }
-        #elseif !canImport(ImageIO)
-        // Linux: gdk-pixbuf in place of ImageIO (LinuxImage.swift), turned as its orientation says.
-        return LinuxImage.png(data).map { ($0, "png") }
-        #else
-        let png = NSMutableData()
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-            let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
-            let destination = CGImageDestinationCreateWithData(png, UTType.png.identifier as CFString, 1, nil)
-        else { return nil }
-        // With the picture's resolution and orientation.
-        CGImageDestinationAddImage(destination, image, CGImageSourceCopyPropertiesAtIndex(source, 0, nil))
-        return CGImageDestinationFinalize(destination) ? (png as Data, "png") : nil
-        #endif
+        return IRPicture.png(data).map { ($0, "png") }
     }
 
     /// The comment that holds a document's source URL.

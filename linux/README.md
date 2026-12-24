@@ -2,18 +2,23 @@
 
 Pilcrow for Linux keeps the Mac app's code below its windows: Anki's Rust core
 (bridge/), AnkiCore, and the logic files in App/Sources/Pilcrow (BrowserModel,
-BrowserItems, CollectionModel, ReviewModel, IRPage, IRPageScript, Text,
-DocumentImport, DocumentInfoDraft). App/Package.swift compiles
-them on Linux into the product PilcrowLinux, together with App/Sources/PilcrowLinux,
+BrowserItems, BrowserList, CollectionModel, ReviewModel, IRPage, IRPageScript,
+Text, DocumentImport, DocumentInfoDraft). App/Package.swift compiles them on
+Linux into the product PilcrowLinux, together with App/Sources/PilcrowLinux,
 which draws the windows with GTK 4 and libadwaita and the pages (lists, cards,
 documents, statistics) with WebKitGTK 6.0. App/Sources/CGtk is the C module that
-gives Swift those libraries. Shared files that needed changes for Linux have them
-inside `#if os(Linux)` or `#if canImport(...)`. Three changes reach the Mac build
-too, none of them changing what the app does: Get Info's draft moved from
-DocumentInfo.swift to DocumentInfoDraft.swift, unchanged, so Linux can build it
-without the SwiftUI view; IRBrowser makes one sequence an Array, which Linux's
-compiler needs; and App/Package.swift names swift-crypto on both systems, so that
-Package.resolved is the same on both, though only Linux builds it.
+gives Swift those libraries.
+
+The Mac's files are written for the Mac alone, with no condition for Linux in
+them. What they use and Linux doesn't have, Linux gives them under the same name:
+App/Sources/AnkiCoreLinux is part of AnkiCore on Linux and TextDecoding.swift part
+of the app, each in place of the Mac's file of that name; App/Sources/StandIns has
+modules called SwiftUI, WebKit and CryptoKit, for the shared files' imports; and
+Platform.swift, WebView.swift and PilcrowDesktop have the types those files use.
+A new Mac file needs nothing here, unless the shared ones use it: App/Package.swift
+names those it shares, under the Mac's part. swift-crypto is a dependency on Linux
+and Windows only, at one version, so building there adds it to Package.resolved.
+Leave that change out of a commit.
 
 Installing and trying a built package: see INSTALL.md.
 
@@ -92,7 +97,7 @@ On an ARM Linux computer itself, the steps for x86_64 above apply unchanged.
 - Folders: the collection is in $XDG_DATA_HOME/Pilcrow (~/.local/share/Pilcrow)
   and Anki's profiles in $XDG_DATA_HOME/Anki2, where Anki keeps them on Linux.
   Settings are in $XDG_CONFIG_HOME (~/.config/PilcrowLinux.plist).
-- Pictures (ImageIO on the Mac) go through gdk-pixbuf (AnkiCore/LinuxImage.swift).
+- Pictures (ImageIO on the Mac) go through gdk-pixbuf (AnkiCoreLinux/IRPicture.swift).
 - PDFs show in WebKit's own PDF viewer.
 - Statistics are drawn in a page instead of with Swift Charts.
 - Help ▸ Pilcrow Help shows Help/Pilcrow.help in a window of its own.

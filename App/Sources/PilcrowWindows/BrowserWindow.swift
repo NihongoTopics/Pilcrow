@@ -76,7 +76,7 @@ final class BrowserWindow {
         onChange(of: { browser.shownItems }) { _ in browser.keepSelectionShown() }
         observe { [weak self] in
             guard let self else { return }
-            let shows = self.browser.showsPreview
+            let shows = PreviewColumn.shared.isShown
             if self.preview.widget.isHidden == shows { self.preview.widget.isHidden = !shows }
         }
         observe { [weak self] in self?.updateToolbar() }
@@ -102,7 +102,7 @@ final class BrowserWindow {
             .init(kind: .button, id: "get-info", icon: "Info", tooltip: "Get Info", action: "get-info"),
             .init(kind: .button, id: "more", icon: "More", tooltip: "More"),
             .init(kind: .toggle, id: "preview", icon: "OpenPane", tooltip: "Show or Hide Preview", enabled: true,
-                  on: browser.showsPreview, action: "toggle-preview"),
+                  on: PreviewColumn.shared.isShown, action: "toggle-preview"),
             .init(kind: .search, id: "search", title: "Search", enabled: browser.canSearch),
         ]
         // Another page's query, or none, as pages open and close; the model's query to the field.

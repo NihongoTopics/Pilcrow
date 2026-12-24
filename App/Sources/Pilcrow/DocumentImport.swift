@@ -1,15 +1,6 @@
 import AnkiCore
 import Foundation
-#if canImport(ImageIO)
-import ImageIO
-import UniformTypeIdentifiers
-#endif
-#if canImport(WebKit)
 import WebKit
-#endif
-#if canImport(FoundationNetworking)
-import FoundationNetworking  // Linux: URLSession and URLRequest
-#endif
 
 /// Reads an article for import, as the add-on's import does (core.py and
 /// ImportDialog in importer.py), from a file or a web page: the text is
@@ -108,7 +99,7 @@ enum DocumentImport {
             let placeholder = "__ir2_image_\(stored.count + 1)__"
             stored.append((placeholder, file.data, file.ext))
             var place: [String: Any] = ["src": placeholder]
-            if let size = ImageSizes.size(of: file.data) {
+            if let size = IRPicture.size(of: file.data) {
                 place["width"] = size[0]
                 place["height"] = size[1]
             }
@@ -136,7 +127,6 @@ enum DocumentImport {
     /// view, and what the scripts leave for the next frame would never happen: React then shows the
     /// parts of a page that come late, an X Article's text among them. A timer stands in for the frames.
     private static func pageWithFrames() -> WebPage {
-        #if canImport(WebKit)
         let configuration = WebPage.Configuration()
         configuration.userContentController.addUserScript(WKUserScript(
             source: """
@@ -145,9 +135,6 @@ enum DocumentImport {
                 """,
             injectionTime: .atDocumentStart, forMainFrameOnly: true))
         return WebPage(configuration: configuration)
-        #else
-        return WebPage()
-        #endif
     }
 
     // MARK: - Kinds of text
@@ -160,7 +147,7 @@ enum DocumentImport {
     /// in it; HTML otherwise. Plain text isn't searched for <meta>.
     private static func read(_ data: Data, path: String, plain: Bool = false, charset: String? = nil) -> (String, Kind) {
         let plain = plain || plainTextTypes.contains((path as NSString).pathExtension.lowercased())
-        let text = decode(data, isHTML: !plain, charset: charset)
+        let text = TextDecoding.decode(data, labels: [charset, plain ? nil : declaredCharset(data)])
         return (text, plain || !text.contains("<") ? .text : .html)
     }
 
@@ -177,45 +164,6 @@ enum DocumentImport {
         return read(data, path: url.path, plain: response.mimeType?.lowercased() == "text/plain", charset: response.textEncodingName)
     }
 
-    // MARK: - Decoding
-
-#if os(Linux)
-    /// Linux: as below, with GLib's iconv for the labels' encodings (LinuxText), which Foundation on
-    /// Linux mostly lacks.
-    static func decode(_ data: Data, isHTML: Bool, charset: String? = nil) -> String {
-        LinuxText.decode(data, labels: [charset, isHTML ? declaredCharset(data) : nil])
-    }
-#elseif os(Windows)
-    static func decode(_ data: Data, isHTML: Bool, charset: String? = nil) -> String {
-        WindowsText.decode(data, labels: [charset, isHTML ? declaredCharset(data) : nil])
-    }
-#else
-    /// Text from a file's or page's bytes, as the add-on's decode_text: the
-    /// byte order mark; else the server's charset, the page's <meta> (HTML
-    /// only) and UTF-8, the first that reads; else a guess from the content;
-    /// else Windows-1252. Labels mean what they mean to browsers (encoding(_:)).
-    static func decode(_ data: Data, isHTML: Bool, charset: String? = nil) -> String {
-        let marks: [([UInt8], String.Encoding)] = [([0xEF, 0xBB, 0xBF], .utf8), ([0xFE, 0xFF], .utf16BigEndian),
-                                                   ([0xFF, 0xFE], .utf16LittleEndian)]
-        for (bom, encoding) in marks where data.starts(with: bom) {
-            if let text = String(data: data.dropFirst(bom.count), encoding: encoding) { return text }
-        }
-        var candidates = [charset.flatMap(encoding), isHTML ? declaredCharset(data).flatMap(encoding) : nil, .utf8]
-            .compactMap { $0 }
-        candidates = candidates.enumerated().filter { !candidates[..<$0.offset].contains($0.element) }.map(\.element)
-        for encoding in candidates {
-            if let text = String(data: data, encoding: encoding) { return text }
-        }
-        var guessed: NSString?
-        var lossy = ObjCBool(false)
-        let found = NSString.stringEncoding(
-            for: data, encodingOptions: [.allowLossyKey: false], convertedString: &guessed, usedLossyConversion: &lossy)
-        if found != 0, let guessed { return guessed as String }
-        return String(data: data, encoding: .windowsCP1252) ?? String(decoding: data, as: UTF8.self)
-    }
-
-#endif
-
     /// The encoding a page declares: <meta charset>, <meta http-equiv … charset=>, or an XML declaration.
     private static func declaredCharset(_ data: Data) -> String? {
         let head = String(decoding: data.prefix(65536), as: UTF8.self)
@@ -226,42 +174,6 @@ enum DocumentImport {
         }
         return nil
     }
-
-#if !os(Linux) && !os(Windows)
-    /// An encoding by its label, with the meaning the WHATWG Encoding Standard
-    /// gives it (the add-on's _WHATWG_LABELS): Shift_JIS is Windows' (with ①
-    /// and the like), ISO-8859-1 and ASCII are Windows-1252, and so on.
-    /// Other labels are looked up as IANA names.
-    static func encoding(_ label: String) -> String.Encoding? {
-        let key = label.trimmingCharacters(in: .whitespaces.union(CharacterSet(charactersIn: "'\""))).lowercased()
-        if let encoding = browserEncodings[key] { return encoding }
-        let iana = CFStringConvertIANACharSetNameToEncoding(key as CFString)
-        guard iana != kCFStringEncodingInvalidId else { return nil }
-        return String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(iana))
-    }
-
-    private static let browserEncodings: [String: String.Encoding] = {
-        func cf(_ encoding: CFStringEncodings) -> String.Encoding {
-            String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(encoding.rawValue)))
-        }
-        let table: [(String.Encoding, [String])] = [
-            (.utf8, ["unicode-1-1-utf-8", "unicode11utf8", "unicode20utf8", "utf-8", "utf8", "x-unicode20utf8"]),
-            (cf(.dosJapanese), ["csshiftjis", "ms932", "ms_kanji", "shift-jis", "shift_jis", "sjis", "windows-31j",
-                                "x-sjis"]),
-            (cf(.EUC_JP), ["cseucpkdfmtjapanese", "euc-jp", "x-euc-jp"]),
-            (cf(.ISO_2022_JP), ["csiso2022jp", "iso-2022-jp"]),
-            (.windowsCP1252, ["ansi_x3.4-1968", "ascii", "cp1252", "cp819", "csisolatin1", "ibm819", "iso-8859-1",
-                              "iso-ir-100", "iso8859-1", "iso88591", "iso_8859-1", "iso_8859-1:1987", "l1", "latin1",
-                              "us-ascii", "windows-1252", "x-cp1252"]),
-            (cf(.GB_18030_2000), ["chinese", "csgb2312", "csiso58gb231280", "gb2312", "gb_2312", "gb_2312-80", "gbk",
-                                  "iso-ir-58", "x-gbk", "gb18030"]),
-            (cf(.dosKorean), ["cseuckr", "csksc56011987", "euc-kr", "iso-ir-149", "korean", "ks_c_5601-1987",
-                              "ks_c_5601-1989", "ksc5601", "ksc_5601", "windows-949"]),
-            (cf(.big5_HKSCS_1999), ["big5", "big5-hkscs", "cn-big5", "csbig5", "x-x-big5"]),
-        ]
-        return Dictionary(table.flatMap { encoding, labels in labels.map { ($0, encoding) } }) { first, _ in first }
-    }()
-#endif
 
     // MARK: - Images
 
@@ -303,20 +215,11 @@ enum DocumentImport {
     }
 
     /// A file extension for fetched bytes that are an image: by the type the
-    /// server gives, or else by what ImageIO finds in them. Nil if they aren't one.
+    /// server gives, or else by what is in them (IRPicture). Nil if they aren't one.
     private nonisolated static func imageFileExtension(_ data: Data, mime: String) -> String? {
         guard !data.isEmpty else { return nil }
         if mime.hasPrefix("image/") { return imageExtension(mime) }
-        #if os(Windows)
-        return WindowsImage.fileExtension(data)
-        #elseif !canImport(ImageIO)
-        // Linux: gdk-pixbuf in place of ImageIO.
-        return LinuxImage.fileExtension(data)
-        #else
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil), let type = CGImageSourceGetType(source)
-        else { return nil }
-        return UTType(type as String)?.preferredFilenameExtension
-        #endif
+        return IRPicture.fileExtension(data)
     }
 
     /// A file extension for an image's MIME type, as the add-on's _ext_for.

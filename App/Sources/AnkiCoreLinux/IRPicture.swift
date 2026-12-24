@@ -1,10 +1,8 @@
-#if canImport(CGdkPixbuf) && !canImport(ImageIO)
 import CGdkPixbuf
 import Foundation
 
-/// Linux only: what ImageIO does for Pilcrow on the Mac (IRStore.storable, the pictures' sizes,
-/// the type of fetched bytes), with gdk-pixbuf.
-public enum LinuxImage {
+/// AnkiCore/IRPicture.swift with gdk-pixbuf in place of ImageIO.
+public enum IRPicture {
     private static func pixbuf(_ data: Data) -> OpaquePointer? {
         guard let loader = gdk_pixbuf_loader_new() else { return nil }
         defer { g_object_unref(loader) }
@@ -78,4 +76,3 @@ public enum LinuxImage {
         return (5...8).contains(orientation) ? [Int(height), Int(width)] : [Int(width), Int(height)]
     }
 }
-#endif

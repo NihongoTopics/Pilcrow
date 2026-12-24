@@ -1,9 +1,7 @@
 import AnkiCore
 import Foundation
 import Observation
-#if canImport(SwiftUI)
 import SwiftUI
-#endif
 
 /// What the browser shows: the sidebar's lists (Today, Recently Studied, Bookmarks, Reminders, Collection,
 /// Tiers, the favorites and the dossiers), the cards or the documents of the one chosen, or a
@@ -99,11 +97,6 @@ final class BrowserModel {
     /// to the first row shown, as one that is gone does (keepSelectionShown).
     var hiddenSidebarItems: Set<SidebarOption> { collection.hiddenSidebarItems }
 
-    /// Whether the Linux version's window has the right pane, the preview, kept from one launch to
-    /// the next. On the Mac it is a column of the window's split view, and always there.
-    var showsPreview = UserDefaults.standard.object(forKey: "showsPreview") as? Bool ?? true {
-        didSet { UserDefaults.standard.set(showsPreview, forKey: "showsPreview") }
-    }
     /// How each page is shown (View ▸ as Cards … as Types), as Music shows each playlist
     /// in the view chosen for it, and Finder each folder: kept from one launch to the next, by
     /// the page (SidebarItem.viewKey); as its unit for a page never set. Not "listViews", the views

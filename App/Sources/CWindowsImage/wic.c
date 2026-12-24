@@ -279,24 +279,4 @@ done:
     return ok;
 }
 
-int pilcrow_image_solid_tiff(int32_t width, int32_t height, uint32_t argb, PilcrowImageBytes *out) {
-    if (width <= 0 || height <= 0 || (uint64_t)width * (uint64_t)height > (1u << 24)) return 0;
-    size_t count = (size_t)width * (size_t)height;
-    uint32_t *pixels = malloc(count * sizeof(uint32_t));
-    if (!pixels) return 0;
-    for (size_t i = 0; i < count; i++) pixels[i] = argb;
-    Wic wic;
-    int ok = 0;
-    if (wic_open(&wic)) {
-        IWICBitmap *bitmap = NULL;
-        if (SUCCEEDED(IWICImagingFactory_CreateBitmapFromMemory(wic.factory, (UINT)width, (UINT)height,
-                &GUID_WICPixelFormat32bppBGRA, (UINT)width * 4, (UINT)(count * 4), (BYTE *)pixels, &bitmap)))
-            ok = encode(&wic, &GUID_ContainerFormatTiff, (IWICBitmapSource *)bitmap, (UINT)width, (UINT)height, 0, 0, out);
-        RELEASE(bitmap);
-        wic_close(&wic);
-    }
-    free(pixels);
-    return ok;
-}
-
 void pilcrow_image_free(PilcrowImageBytes bytes) { free(bytes.bytes); }

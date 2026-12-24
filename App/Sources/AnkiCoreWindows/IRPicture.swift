@@ -1,10 +1,8 @@
-#if os(Windows)
 import CWindowsImage
 import Foundation
 
-/// Windows only: what ImageIO does for Pilcrow on the Mac (IRStore.storable, the pictures' sizes,
-/// the type of fetched bytes), with the Windows Imaging Component.
-public enum WindowsImage {
+/// AnkiCore/IRPicture.swift with the Windows Imaging Component in place of ImageIO.
+public enum IRPicture {
     /// The picture as PNG, turned as its EXIF orientation says; nil if WIC can't read it.
     public static func png(_ data: Data) -> Data? {
         var png = PilcrowImageBytes(bytes: nil, length: 0)
@@ -40,4 +38,3 @@ public enum WindowsImage {
         return name.withUnsafeBufferPointer { String(cString: $0.baseAddress!) }
     }
 }
-#endif

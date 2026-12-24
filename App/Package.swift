@@ -1,47 +1,106 @@
 // swift-tools-version: 6.2
 
+import Foundation
 import PackageDescription
 
-// Pilcrow's own libankibridge.a (ankibridge.lib on Windows), from bridge; scripts/build-core.sh builds it
-// (build-core-linux.sh on Linux, build-core-windows.ps1 on Windows).
-// PILCROW_BRIDGE_DIR names another folder for it, as a Linux cross build for ARM does.
-let bridgeLibDir = Context.environment["PILCROW_BRIDGE_DIR"] ?? "\(Context.packageDirectory)/../bridge/target/release"
+// Pilcrow's own libankibridge.a, from bridge; scripts/build-core.sh builds it.
+let bridgeLibDir = "\(Context.packageDirectory)/../bridge/target/release"
 
+let app = Target.executableTarget(name: "Pilcrow", dependencies: ["AnkiCore"])
+let core = Target.target(
+    name: "AnkiCore",
+    dependencies: ["AnkiBridgeC", .product(name: "SwiftProtobuf", package: "swift-protobuf")],
+    linkerSettings: [
+        .unsafeFlags(["-L", bridgeLibDir]),
+        .linkedFramework("CoreFoundation"),
+        .linkedFramework("Security"),
+        .linkedFramework("SystemConfiguration"),
+    ])
+// Checks IR2's documents and notes in a new collection, without the UI.
+let ircheck = Target.executableTarget(name: "ircheck", dependencies: ["AnkiCore"])
+
+let package = Package(
+    name: "Pilcrow",
+    platforms: [.macOS(.v26)],
+    products: [.executable(name: "Pilcrow", targets: ["Pilcrow"])],
+    dependencies: [
+        // Keep in step with the protoc-gen-swift that generates Sources/AnkiCore/Generated.
+        .package(url: "https://github.com/apple/swift-protobuf.git", exact: "1.38.1"),
+    ],
+    targets: [
+        app,
+        .systemLibrary(name: "AnkiBridgeC", path: "Sources/AnkiBridgeC"),
+        core,
+        ircheck,
+        // DeckCopy on copies of the collections, without the UI.
+        .executableTarget(name: "deckcopy", dependencies: ["AnkiCore"]),
+    ],
+    cxxLanguageStandard: .cxx17
+)
+
+// MARK: - Linux and Windows
+
+// Everything above is the Mac app's. Linux and Windows change it here: their app is PilcrowLinux (GTK 4 and
+// WebKitGTK) or PilcrowWindows (Win32 and WebView2), made of the Mac app's files below its views, the interface
+// code the two share (Sources/PilcrowDesktop) and their own. Where a Mac file uses what they don't have, they
+// have a file or a module of its name instead (AnkiCoreLinux, AnkiCoreWindows, StandIns), so the Mac's files
+// say nothing of them. See linux/README.md and windows/INSTALL.md.
 #if os(Linux) || os(Windows)
-// Linux and Windows: the same AnkiCore, ircheck and deckcopy, and in place of the SwiftUI app, PilcrowLinux
-// (GTK 4 and WebKitGTK) or PilcrowWindows (Win32 and WebView2): the app's logic files from Sources/Pilcrow
-// (shared with the Mac app), and the interface code the two share in Sources/PilcrowDesktop. See
-// linux/README.md and windows/INSTALL.md.
-let sharedLogic = [
+let sharedFiles: Set = [
     "BrowserItems.swift", "BrowserList.swift", "BrowserModel.swift", "CollectionModel.swift", "ReviewModel.swift",
     "DocumentInfoDraft.swift", "DocumentImport.swift", "IRPage.swift", "IRPageScript.swift", "Text.swift",
-].map { "Pilcrow/\($0)" }
-// The Mac app's SwiftUI views, which PilcrowLinux and PilcrowWindows replace.
-let macViews = [
-    "BrowserView.swift", "CardWebView.swift", "Citations.swift", "ContentView.swift", "DocumentBook.swift",
-    "DocumentImage.swift", "DocumentInfo.swift", "DocumentWindow.swift", "PilcrowApp.swift", "ReviewView.swift",
-    "SettingsView.swift", "StatisticsView.swift", "TierChart.swift",
-].map { "Pilcrow/\($0)" }
+]
+
+/// The folders and files in one of Sources' folders, but for some: a target made of several folders names
+/// what it leaves out of them.
+func contents(_ folder: String = "", except kept: Set<String>) -> [String] {
+    let names = try! FileManager.default.contentsOfDirectory(atPath: "\(Context.packageDirectory)/Sources/\(folder)")
+    return names.filter { !kept.contains($0) }.map { folder.isEmpty ? $0 : "\(folder)/\($0)" }
+}
+
+/// The core's library, or another folder's, as a Linux cross build for ARM needs.
+let coreLibrary = LinkerSetting.unsafeFlags(["-L", Context.environment["PILCROW_BRIDGE_DIR"] ?? bridgeLibDir])
+
+/// Makes the app and AnkiCore of the Mac's files and the platform's own.
+func use(app name: String, core coreName: String) {
+    app.name = name
+    app.path = "Sources"
+    app.sources = sharedFiles.map { "Pilcrow/\($0)" } + ["PilcrowDesktop", name]
+    app.exclude = contents(except: ["Pilcrow", "PilcrowDesktop", name]) + contents("Pilcrow", except: sharedFiles)
+    app.dependencies += ["SwiftUI", "WebKit"]
+    core.path = "Sources"
+    core.sources = ["AnkiCore", coreName]
+    core.exclude = contents(except: ["AnkiCore", coreName]) + ["AnkiCore/IRPicture.swift"]
+    core.dependencies.append("CryptoKit")
+    ircheck.dependencies.append("SQLite3")
+    package.products = [.executable(name: name, targets: [name])]
+    package.dependencies.append(.package(url: "https://github.com/apple/swift-crypto.git", exact: "4.5.2"))
+    package.targets += [
+        .target(name: "SwiftUI", path: "Sources/StandIns/SwiftUI"),
+        .target(name: "WebKit", path: "Sources/StandIns/WebKit"),
+        .target(
+            name: "CryptoKit", dependencies: [.product(name: "Crypto", package: "swift-crypto")],
+            path: "Sources/StandIns/CryptoKit"),
+    ]
+}
 #endif
 
 #if os(Linux)
-let appTargets: [Target] = [
+use(app: "PilcrowLinux", core: "AnkiCoreLinux")
+package.targets += [
     .systemLibrary(name: "CGtk", path: "Sources/CGtk", pkgConfig: "gtk4 webkitgtk-6.0 libadwaita-1"),
     .systemLibrary(name: "CGdkPixbuf", path: "Sources/CGdkPixbuf", pkgConfig: "gdk-pixbuf-2.0"),
-    .executableTarget(
-        name: "PilcrowLinux", dependencies: ["AnkiCore", "CGtk", "CGdkPixbuf"], path: "Sources",
-        exclude: ["AnkiBridgeC", "AnkiCore", "deckcopy", "ircheck", "SQLite3", "CGtk", "CGdkPixbuf",
-                  "PilcrowWindows", "CWindowsImage", "CPilcrowWebView", "SQLite3Windows"] + macViews,
-        sources: sharedLogic + ["PilcrowDesktop", "PilcrowLinux"]),
     .systemLibrary(name: "SQLite3", path: "Sources/SQLite3"),
 ]
-let appProducts: [Product] = [.executable(name: "PilcrowLinux", targets: ["PilcrowLinux"])]
-let ircheckDependencies: [Target.Dependency] = ["AnkiCore", "SQLite3", "CGdkPixbuf"]
-let coreDependencies: [Target.Dependency] = [
-    "AnkiBridgeC", .product(name: "SwiftProtobuf", package: "swift-protobuf"),
-    .product(name: "Crypto", package: "swift-crypto", condition: .when(platforms: [.linux])), "CGdkPixbuf",
+app.dependencies += ["CGtk", "CGdkPixbuf"]
+core.dependencies.append("CGdkPixbuf")
+core.linkerSettings = [
+    coreLibrary,
+    // Anki's native-tls is OpenSSL on Linux (Security.framework on macOS).
+    .linkedLibrary("ssl"), .linkedLibrary("crypto"),
 ]
 #elseif os(Windows)
+use(app: "PilcrowWindows", core: "AnkiCoreWindows")
 // The WebView2 SDK, which scripts/build-app-windows.ps1 downloads. PILCROW_WEBVIEW2_DIR names another folder for it.
 let webViewSDK = Context.environment["PILCROW_WEBVIEW2_DIR"] ?? "\(Context.packageDirectory)/../build/windows/webview2"
 #if arch(arm64)
@@ -49,7 +108,7 @@ let webViewArch = "arm64"
 #else
 let webViewArch = "x64"
 #endif
-let appTargets: [Target] = [
+package.targets += [
     .systemLibrary(name: "SQLite3", path: "Sources/SQLite3Windows"),
     .target(
         name: "CWindowsImage",
@@ -63,75 +122,23 @@ let appTargets: [Target] = [
             .linkedLibrary("shlwapi"), .linkedLibrary("ole32"), .linkedLibrary("advapi32"),
             .linkedLibrary("comctl32"), .linkedLibrary("shell32"), .linkedLibrary("uuid"), .linkedLibrary("user32"),
         ]),
-    .executableTarget(
-        name: "PilcrowWindows", dependencies: ["AnkiCore", "CPilcrowWebView"], path: "Sources",
-        exclude: ["AnkiBridgeC", "AnkiCore", "deckcopy", "ircheck", "SQLite3", "SQLite3Windows", "CGtk",
-                  "CGdkPixbuf", "PilcrowLinux", "CWindowsImage", "CPilcrowWebView"] + macViews,
-        sources: sharedLogic + ["PilcrowDesktop", "PilcrowWindows"],
-        linkerSettings: [
-            .linkedLibrary("user32"), .linkedLibrary("gdi32"), .linkedLibrary("shell32"), .linkedLibrary("dwmapi"),
-            .linkedLibrary("advapi32"), .linkedLibrary("ole32"),
-            // Common Controls 6 (TaskDialogIndirect, themed controls), in the manifest embedded in the exe.
-            .unsafeFlags(["-Xlinker", "/MANIFEST:EMBED", "-Xlinker",
-                          "/MANIFESTDEPENDENCY:type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'"]),
-        ]),
 ]
-let appProducts: [Product] = [.executable(name: "PilcrowWindows", targets: ["PilcrowWindows"])]
-let ircheckDependencies: [Target.Dependency] = ["AnkiCore", "SQLite3", "CWindowsImage"]
-let coreDependencies: [Target.Dependency] = [
-    "AnkiBridgeC", .product(name: "SwiftProtobuf", package: "swift-protobuf"),
-    .product(name: "Crypto", package: "swift-crypto", condition: .when(platforms: [.windows])), "CWindowsImage",
+app.dependencies.append("CPilcrowWebView")
+app.linkerSettings = [
+    .linkedLibrary("user32"), .linkedLibrary("gdi32"), .linkedLibrary("shell32"), .linkedLibrary("dwmapi"),
+    .linkedLibrary("advapi32"), .linkedLibrary("ole32"),
+    // Common Controls 6 (TaskDialogIndirect, themed controls), in the manifest embedded in the exe.
+    .unsafeFlags(["-Xlinker", "/MANIFEST:EMBED", "-Xlinker",
+                  "/MANIFESTDEPENDENCY:type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'"]),
 ]
-#else
-let appTargets: [Target] = [.executableTarget(name: "Pilcrow", dependencies: ["AnkiCore"])]
-let appProducts: [Product] = [.executable(name: "Pilcrow", targets: ["Pilcrow"])]
-let ircheckDependencies: [Target.Dependency] = ["AnkiCore"]
-let coreDependencies: [Target.Dependency] = ["AnkiBridgeC", .product(name: "SwiftProtobuf", package: "swift-protobuf")]
+core.dependencies.append("CWindowsImage")
+core.linkerSettings = [
+    coreLibrary,
+    // The system libraries ankibridge.lib needs: what "cargo rustc -p ankibridge -- --print native-static-libs"
+    // lists (the windows.*.lib files it names are inside ankibridge.lib), and crypt32, advapi32, secur32 and
+    // ncrypt for Schannel, which is Anki's native-tls on Windows.
+    .linkedLibrary("legacy_stdio_definitions"), .linkedLibrary("kernel32"), .linkedLibrary("ntdll"),
+    .linkedLibrary("userenv"), .linkedLibrary("ws2_32"), .linkedLibrary("dbghelp"), .linkedLibrary("crypt32"),
+    .linkedLibrary("advapi32"), .linkedLibrary("secur32"), .linkedLibrary("ncrypt"),
+]
 #endif
-
-let package = Package(
-    name: "Pilcrow",
-    platforms: [.macOS(.v26)],
-    products: appProducts,
-    dependencies: [
-        // Keep in step with the protoc-gen-swift that generates Sources/AnkiCore/Generated.
-        .package(url: "https://github.com/apple/swift-protobuf.git", exact: "1.38.1"),
-        // CryptoKit's SHA256 on Linux and Windows. Named on the Mac too, so that Package.resolved is the same on
-        // all three; the Mac app doesn't build or link it.
-        .package(url: "https://github.com/apple/swift-crypto.git", "3.0.0"..<"5.0.0"),
-    ],
-    targets: appTargets + [
-        .systemLibrary(name: "AnkiBridgeC", path: "Sources/AnkiBridgeC"),
-        .target(
-            name: "AnkiCore",
-            dependencies: coreDependencies,
-            linkerSettings: [
-                .unsafeFlags(["-L", bridgeLibDir]),
-                .linkedFramework("CoreFoundation"),
-                .linkedFramework("Security"),
-                .linkedFramework("SystemConfiguration"),
-                // Anki's native-tls is OpenSSL on Linux (Security.framework on macOS).
-                .linkedLibrary("ssl", .when(platforms: [.linux])),
-                .linkedLibrary("crypto", .when(platforms: [.linux])),
-                // And Schannel on Windows. The system libraries ankibridge.lib needs: what
-                // "cargo rustc -p ankibridge -- --print native-static-libs" lists (the windows.*.lib files it
-                // names are inside ankibridge.lib), and crypt32, advapi32, secur32 and ncrypt for Schannel.
-                .linkedLibrary("legacy_stdio_definitions", .when(platforms: [.windows])),
-                .linkedLibrary("kernel32", .when(platforms: [.windows])),
-                .linkedLibrary("ntdll", .when(platforms: [.windows])),
-                .linkedLibrary("userenv", .when(platforms: [.windows])),
-                .linkedLibrary("ws2_32", .when(platforms: [.windows])),
-                .linkedLibrary("dbghelp", .when(platforms: [.windows])),
-                .linkedLibrary("crypt32", .when(platforms: [.windows])),
-                .linkedLibrary("advapi32", .when(platforms: [.windows])),
-                .linkedLibrary("secur32", .when(platforms: [.windows])),
-                .linkedLibrary("ncrypt", .when(platforms: [.windows])),
-            ]
-        ),
-        // Checks IR2's documents and notes in a new collection, without the UI.
-        .executableTarget(name: "ircheck", dependencies: ircheckDependencies),
-        // DeckCopy on copies of the collections, without the UI.
-        .executableTarget(name: "deckcopy", dependencies: ["AnkiCore"]),
-    ],
-    cxxLanguageStandard: .cxx17
-)

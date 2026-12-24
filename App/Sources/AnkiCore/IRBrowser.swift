@@ -1,7 +1,4 @@
 import Foundation
-#if canImport(FoundationNetworking)
-import FoundationNetworking  // Linux
-#endif
 
 /// An imported document, as the browser lists it.
 public struct IRDocument: Sendable, Identifiable, Hashable {
@@ -252,7 +249,7 @@ public struct IRTiers: Sendable {
                 day += 1
             }
             // Cards that never come, at no cards a day, count with no study days.
-            for card in passed + [next].compactMap(\.self) + Array(IteratorSequence(rest)) {  // Linux
+            for card in passed + [next].compactMap(\.self) + Array(IteratorSequence(rest)) {
                 spans[card.docID, default: .init(newCards: 0, first: nil, last: nil)].newCards += 1
             }
             documents.append(order)
@@ -822,18 +819,9 @@ extension IRStore {
             var seen = Set<String>(), anchors: [String] = []
             func afterPrefix(from start: Int) -> Int? {
                 guard start <= text.count - prefix.count else { return nil }
-                // The Windows C runtime has no memmem.
-                #if os(Windows)
-                for index in start...(text.count - prefix.count) where text[index] == prefix[0] {
-                    let end = index + prefix.count
-                    if text[index..<end].elementsEqual(prefix) { return end }
-                }
-                return nil
-                #else
                 guard let base = text.baseAddress,
                       let found = memmem(base + start, text.count - start, prefix, prefix.count) else { return nil }
                 return UnsafeRawPointer(found) - UnsafeRawPointer(base) + prefix.count
-                #endif
             }
             var start = 0
             while let digits = afterPrefix(from: start) {

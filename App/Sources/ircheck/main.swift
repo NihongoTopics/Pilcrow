@@ -10,13 +10,6 @@
 
 import AnkiCore
 import Foundation
-#if canImport(ImageIO)
-import ImageIO
-#elseif os(Windows)
-import CWindowsImage
-#else
-import CGdkPixbuf
-#endif
 import SQLite3
 
 func check(_ condition: Bool, _ message: String) {
@@ -64,24 +57,12 @@ let other0 = try store.importDocument(html: "<div data-ir=\"p1\"><p>y</p></div>"
     source: " https://example.com/a ", deckID: 1)
 // A picture pasted into a paragraph, as WebKit writes a screenshot in (TIFF), is saved as a PNG file
 // of the document, named in its place in the document and the Text; saved again, it is the same file.
-#if canImport(ImageIO)
-let tiff = NSMutableData()
-let pixels = CGContext(data: nil, width: 4, height: 2, bitsPerComponent: 8, bytesPerRow: 0,
-    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-let tiffDestination = CGImageDestinationCreateWithData(tiff, "public.tiff" as CFString, 1, nil)!
-CGImageDestinationAddImage(tiffDestination, pixels.makeImage()!, nil)
-check(CGImageDestinationFinalize(tiffDestination), "test picture made")
-let tiffData = tiff as Data
-#elseif os(Windows)
-// Windows: the test picture is made with WIC.
-let tiffData = windowsTIFF(width: 4, height: 2)
-check(!tiffData.isEmpty, "test picture made")
-#else
-// Linux: the test picture is made with gdk-pixbuf.
-let tiffData = linuxTIFF(width: 4, height: 2)
-check(!tiffData.isEmpty, "test picture made")
-#endif
-let pasted = "<p>y<img src=\"data:image/tiff;base64,\(tiffData.base64EncodedString())\"></p>"
+let tiff = """
+    SUkqAAgAAAAJAAABAwABAAAABAAAAAEBAwABAAAAAgAAAAIBAwADAAAAegAAAAMBAwABAAAAAQAAAAYBAwABAAAAAgAAABEBBAAB\
+    AAAAgAAAABUBAwABAAAAAwAAABYBAwABAAAAAgAAABcBBAABAAAAGAAAAAAAAAAIAAgACAAzZpkzZpkzZpkzZpkzZpkzZpkzZpkz\
+    Zpk=
+    """
+let pasted = "<p>y<img src=\"data:image/tiff;base64,\(tiff)\"></p>"
 let unpasted = try store.document(other0)
 let pastedChange = IRChange(html: unpasted.replacing("<p>y</p>", with: pasted), texts: ["p1": pasted])
 try store.save(docID: other0, change: pastedChange, deckID: 1)
@@ -91,13 +72,7 @@ check(try store.document(other0) == unpasted.replacing("<p>y</p>", with: "<p>y<i
     "the document names the picture's file")
 check(try texts(other0)["p1"] == "<p>y<img src=\"\(pastedFiles[0])\"></p>", "the Text names the picture's file")
 let pngData = try Data(contentsOf: media.appending(path: pastedFiles[0]))
-#if canImport(ImageIO)
-check(CGImageSourceCreateWithData(pngData as CFData, nil).flatMap(CGImageSourceGetType) as String? == "public.png", "the file is a PNG")
-#elseif os(Windows)
-check(WindowsImage.fileExtension(pngData) == "png" && WindowsImage.size(of: pngData) == [4, 2], "the file is a PNG")
-#else
-check(LinuxImage.fileExtension(pngData) == "png" && LinuxImage.size(of: pngData) == [4, 2], "the file is a PNG")
-#endif
+check(IRPicture.fileExtension(pngData) == "png" && IRPicture.size(of: pngData) == [4, 2], "the file is a PNG")
 try store.save(docID: other0, change: pastedChange, deckID: 1)
 check(try FileManager.default.contentsOfDirectory(atPath: media.path).filter { $0.hasPrefix("_ir2_\(other0)_") } == pastedFiles,
     "saved again, the same file")
@@ -1481,25 +1456,3 @@ check((try? IRCitation(bibtex: "@comment{only a comment}")) == nil
 
 try FileManager.default.removeItem(at: folder)
 print("all checks passed")
-
-#if os(Windows)
-/// Windows: a small TIFF picture, made with WIC, for the paste check.
-func windowsTIFF(width: Int32, height: Int32) -> Data {
-    var tiff = PilcrowImageBytes(bytes: nil, length: 0)
-    guard pilcrow_image_solid_tiff(width, height, 0xff33_6699, &tiff) != 0 else { return Data() }
-    defer { pilcrow_image_free(tiff) }
-    return Data(bytes: tiff.bytes, count: tiff.length)
-}
-#elseif !canImport(ImageIO)
-/// Linux: a small TIFF picture, made with gdk-pixbuf, for the paste check.
-func linuxTIFF(width: Int32, height: Int32) -> Data {
-    guard let image = gdk_pixbuf_new(GDK_COLORSPACE_RGB, 1, 8, width, height) else { return Data() }
-    defer { g_object_unref(UnsafeMutableRawPointer(image)) }
-    gdk_pixbuf_fill(image, 0x3366_99ff)
-    var buffer: UnsafeMutablePointer<gchar>?
-    var size: gsize = 0
-    guard gdk_pixbuf_save_to_bufferv(image, &buffer, &size, "tiff", nil, nil, nil) != 0, let buffer else { return Data() }
-    defer { g_free(buffer) }
-    return Data(bytes: buffer, count: Int(size))
-}
-#endif

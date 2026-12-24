@@ -1,7 +1,8 @@
 import Foundation
 import WinSDK
 
-enum WindowsText {
+/// Pilcrow/TextDecoding.swift with Windows' code pages.
+enum TextDecoding {
     static func decode(_ data: Data, labels: [String?]) -> String {
         let marks: [([UInt8], String.Encoding)] = [([0xEF, 0xBB, 0xBF], .utf8),
             ([0xFE, 0xFF], .utf16BigEndian), ([0xFF, 0xFE], .utf16LittleEndian)]

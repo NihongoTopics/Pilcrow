@@ -12,6 +12,11 @@ extension URL {
     }
 }
 
+extension Bundle {
+    /// The app's resources, which are beside Pilcrow.exe.
+    var resourceURL: URL? { executableURL?.deletingLastPathComponent() }
+}
+
 typealias LocalizedStringKey = String
 
 extension Array {
@@ -75,15 +80,13 @@ final class ImageSizes: @unchecked Sendable {
             guard sizes[path] == nil else { continue }
             if let cached = known.withLock({ $0[file] }) {
                 sizes[path] = cached
-            } else if let size = WindowsImage.size(of: file) {
+            } else if let size = IRPicture.size(of: file) {
                 known.withLock { $0[file] = size }
                 sizes[path] = size
             }
         }
         return sizes
     }
-
-    static func size(of data: Data) -> [Int]? { WindowsImage.size(of: data) }
 }
 
 enum MediaFiles {

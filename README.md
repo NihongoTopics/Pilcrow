@@ -70,6 +70,8 @@ Use the [Windows parity checklist](windows/PARITY.md) to compare a packaged buil
 - `App/Sources/PilcrowWindows`: the Windows app's Win32 and WebView2 interface.
 - `App/Sources/PilcrowDesktop`: menus, commands, and web pages shared by the Windows and Linux apps.
 - `App/Sources/AnkiCore`: Anki's core through the Rust bridge, and the documents and notes.
+- `App/Sources/AnkiCoreLinux`, `AnkiCoreWindows`, `StandIns`: what the Linux and Windows builds have in place of
+  Apple’s frameworks, so that the Mac app’s files name no other system.
 - `App/Sources/ircheck`: the checks.
 - `App/Sources/deckcopy`: File ▸ Copy PBIR Decks from Anki… and to Anki… from the command line.
 - `App/AppIcon.icon`: the app icon.

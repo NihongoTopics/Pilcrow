@@ -79,6 +79,8 @@ final class BrowserList {
         groupTiers()
         sortRows()
         show(rows)
+        // The first document, shown while none is chosen, stays the one shown when the list's order changes.
+        documentID = document?.id
     }
 
     /// Takes the percentages, the numbers and the dates of another reading of its documents' cards.

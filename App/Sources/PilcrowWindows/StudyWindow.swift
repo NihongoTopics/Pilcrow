@@ -45,7 +45,7 @@ final class StudyWindow {
         stack.add(errorPage.widget, name: "error")
         stack.add(BoxPane(.vertical, []), name: "empty")
         stack.visible = "empty"
-        failed.show("Couldn’t Show Card", description: "", icon: "\u{E7BA}")
+        failed.show("Couldn’t Continue Studying", description: "", icon: "\u{E7BA}")
         errorPage.show("Couldn’t Open the Collection", description: "", icon: "\u{E7BA}")
 
         bottom.isHidden = true
@@ -223,18 +223,13 @@ final class StudyWindow {
             }
             stack.visible = "done"
         case .failed(let message):
-            failed.show("Couldn’t Show Card", description: message, icon: "\u{E7BA}")
+            failed.show("Couldn’t Continue Studying", description: message, icon: "\u{E7BA}")
             stack.visible = "failed"
         }
         setControls(phase != .loading && !phase.failed)
         if let draft = review.infoDraft, InfoDialog.shownDraft != draft.id {
             InfoDialog.show(draft, suggestions: review.infoSuggestions, over: window,
                             cancel: { review.infoDraft = nil }, save: { draft in Task { await review.saveInfo(draft) } })
-        }
-        if let alert = model.studyAlerts.first, !AlertQueue.showing {
-            AlertQueue.show(alert, over: window) { [weak self] in
-                if self?.model.studyAlerts.isEmpty == false { self?.model.studyAlerts.removeFirst() }
-            }
         }
     }
 

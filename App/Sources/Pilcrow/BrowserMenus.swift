@@ -59,26 +59,14 @@ struct DocumentMenuItems: View {
                 tierPicker(browser.deck(of: documents), browser.tierDecks) { id in
                     Task { await browser.move(documents.map(\.id), to: id) }
                 }
-                if browser.canStudyNext(documents) {
-                    Button("Study Next") { Task { await browser.studyNext(documents) } }
-                }
-                if browser.canSetReminder(documents) {
-                    Button("Set Reminder…") { Task { await browser.askForReminder(documents) } }
-                }
-                if browser.canPostpone(documents) {
-                    Button(BrowserView.postponeTitle(documents)) { browser.documentsToPostpone = documents }
-                }
-                if browser.canUnbury(documents) {
-                    Button("Unbury Cards") { Task { await browser.unbury(documents) } }
-                }
-                if browser.canMarkAsRead(documents) {
-                    Button("Mark as Read") { Task { await browser.markAsRead(documents) } }
+                ForEach(ReadingItem.allCases.filter { $0.applies(documents, in: browser) }, id: \.self) { item in
+                    Button(item.title(documents)) { item.run(documents, in: browser) }
                 }
             }
             if browser.canRemove(documents) || browser.canDelete(documents) {
                 Divider()
                 if browser.canRemove(documents) {
-                    Button("Remove from Dossier") { Task { await browser.remove(documents) } }
+                    Button("Remove from Dossier") { browser.remove(documents) }
                 }
                 if browser.canDelete(documents) {
                     Button("Delete from Collection") { browser.documentsToDelete = documents }

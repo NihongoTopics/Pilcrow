@@ -13,6 +13,9 @@ final class ReviewModel {
         case question
         case answer
         case finished
+        /// The next card couldn't be shown, or what was written couldn't be saved: studying stops, as
+        /// what is written next would be lost too. What only leaves things as they were (a bookmark, a
+        /// Tier) says nothing: the button and the menu show it.
         case failed(String)
 
         var failed: Bool {
@@ -114,8 +117,6 @@ final class ReviewModel {
 
     @ObservationIgnored private let session: ReviewSession
     @ObservationIgnored private let store: IRStore
-    /// Tells the user of a save that failed (CollectionModel.reportStudyFailure).
-    @ObservationIgnored private let report: (CollectionModel.AlertText) -> Void
     /// Tells the collection the cards have run out, for Infinite Review (CollectionModel.goOn).
     @ObservationIgnored private let finished: () -> Void
     @ObservationIgnored private var shownAt = Date.now
@@ -125,7 +126,7 @@ final class ReviewModel {
     @ObservationIgnored private var pick = 0
     @ObservationIgnored private var busy = false
     /// Saves run one after another, and the next card waits for them.
-    @ObservationIgnored private var lastSave: Task<Void, Never>?
+    @ObservationIgnored private var lastSave: Task<Void, any Error>?
     /// Fields written for a card made from a paragraph, made into its note
     /// when the card is left (commitDraft).
     @ObservationIgnored private var draft: Draft?
@@ -139,12 +140,10 @@ final class ReviewModel {
 
     init(
         session: ReviewSession, store: IRStore, deckID: Int64, source: StudySource,
-        autoPostpone: IRAutoPostpone, sourceText: Bool, report: @escaping (CollectionModel.AlertText) -> Void,
-        finished: @escaping () -> Void
+        autoPostpone: IRAutoPostpone, sourceText: Bool, finished: @escaping () -> Void
     ) {
         self.session = session
         self.store = store
-        self.report = report
         self.finished = finished
         self.deckID = deckID
         self.source = source
@@ -164,7 +163,7 @@ final class ReviewModel {
                     try session.customStudy(cardIDs: store.collectionReviewCardIDs())
                 }
             }
-            await loadNextCard()
+            try await loadNextCard()
         } catch {
             phase = .failed(error.localizedDescription)
         }
@@ -174,32 +173,28 @@ final class ReviewModel {
 
     /// Shows the back, after saving the paragraph if it was edited on the front.
     func showAnswer() async {
-        guard phase == .question, let card, !busy else { return }
-        busy = true
-        defer { busy = false }
-        await leavePage()
-        show(card, answerSide: true)
-        phase = .answer
-        if answerTimer?.options.stopsOnAnswer == true { answerTimer?.stop = .now }
+        guard phase == .question else { return }
+        await leaveCard { card in
+            show(card, answerSide: true)
+            phase = .answer
+            if answerTimer?.options.stopsOnAnswer == true { answerTimer?.stop = .now }
+        }
     }
 
     func answer(_ rating: Rating) async {
-        guard phase == .answer, let card, !busy else { return }
-        busy = true
-        defer { busy = false }
+        guard phase == .answer else { return }
         let taken = Int(Date.now.timeIntervalSince(shownAt) * 1000)
-        await leavePage()
         // Postpone Automatically: Not Yet on a card of a document that met a condition before it.
         let rule = autoPostpone
         let docID = rating == .again && rule.isOn ? irCard?.docID : nil
-        do {
+        await leaveCard { card in
             let postpones = try await inBackground { [session, store] in
                 let met = try docID.map { rule.applies(to: try store.progress(of: $0)) } ?? false
                 try session.answer(card, rating: rating, millisecondsTaken: taken)
                 return met
             }
             // As in the add-on: the fields written on the card, then the cleanup of its document.
-            await commitDraft()
+            try await commitDraft()
             if let irCard { await tidy(irCard) }
             // Postponed and moved to the next Tier (IRStore.postponeToNextTier), without a word, as
             // it was set to be; if that fails, nothing says so either: the answer stays, and a
@@ -207,9 +202,7 @@ final class ReviewModel {
             if postpones, let docID {
                 try? await inBackground { [store] in try store.postponeToNextTier(docID: docID) }
             }
-            await loadNextCard()
-        } catch {
-            phase = .failed(error.localizedDescription)
+            try await loadNextCard()
         }
     }
 
@@ -219,29 +212,23 @@ final class ReviewModel {
     /// As in the add-on, nothing else is removed then: what was made from a deleted
     /// paragraph goes in the cleanup after the document's next card is rated.
     func discard() async {
-        guard phase == .answer, let card, !busy else { return }
-        busy = true
-        defer { busy = false }
+        guard phase == .answer else { return }
         let taken = Int(Date.now.timeIntervalSince(shownAt) * 1000)
-        await leavePage()
-        await commitDraft()
-        let store = store
-        do {
-            _ = try await inBackground { [session] in
+        await leaveCard { card in
+            try await commitDraft()
+            _ = try await inBackground { [session, store] in
                 try session.logShownTime(card, millisecondsTaken: taken)
                 return try store.removeNotes([card.card.noteID])
             }
-            await loadNextCard()
-        } catch {
-            phase = .failed(error.localizedDescription)
+            try await loadNextCard()
         }
     }
 
     /// Studying ends (the study window closes): the paragraph and fields
     /// written on the card are saved.
     func finish() async {
-        await leavePage()
-        await commitDraft()
+        try? await leavePage()
+        try? await commitDraft()
     }
 
     // MARK: - IR2 commands
@@ -277,15 +264,12 @@ final class ReviewModel {
     /// deck, as the add-on's Move Document does. The card stays on screen and
     /// can be rated; the document's other cards come from the new deck.
     func move(to deckID: Int64) async {
-        guard let irCard, !busy else { return }
-        do {
-            _ = try await inBackground { [store] in try store.move(docID: irCard.docID, to: deckID) }
-            // Notes made from it now go to the new deck too; if another card is shown by now, only if it
-            // is the same document's.
-            moved(irCard.docID, to: deckID)
-        } catch {
-            phase = .failed(error.localizedDescription)
-        }
+        guard let irCard, !busy,
+              (try? await inBackground { [store] in try store.move(docID: irCard.docID, to: deckID) }) != nil
+        else { return }
+        // Notes made from it now go to the new deck too; if another card is shown by now, only if it
+        // is the same document's.
+        moved(irCard.docID, to: deckID)
     }
 
     /// The browser's Change Tier moved the document's cards to that deck:
@@ -299,13 +283,10 @@ final class ReviewModel {
     func toggleBookmark() async {
         guard let irCard else { return }
         let bookmark = !bookmarked
-        do {
-            try await inBackground { [store] in try store.setBookmark(bookmark, noteID: irCard.noteID) }
-            // If another card is shown by now, only if it is the same note's.
-            bookmarkChanged(noteID: irCard.noteID, to: bookmark)
-        } catch {
-            phase = .failed(error.localizedDescription)
-        }
+        guard (try? await inBackground { [store] in try store.setBookmark(bookmark, noteID: irCard.noteID) }) != nil
+        else { return }
+        // If another card is shown by now, only if it is the same note's.
+        bookmarkChanged(noteID: irCard.noteID, to: bookmark)
     }
 
     /// The browser bookmarked a note's cards, or removed their bookmark: the card shown may be one of them.
@@ -340,13 +321,13 @@ final class ReviewModel {
         infoDraft = await DocumentInfoDraft.read(read.0, from: store)
     }
 
-    /// Saves what Get Info has (DocumentInfoDraft.save); if it can't, an alert says why.
+    /// Saves what Get Info has (DocumentInfoDraft.save).
     func saveInfo(_ draft: DocumentInfoDraft) async {
         infoDraft = nil
         do {
-            try await draft.save(to: store)
+            try await inBackground { [store] in try draft.save(to: store) }
         } catch {
-            report(.init(title: "Couldn’t save the document’s info", message: error.localizedDescription))
+            phase = .failed(error.localizedDescription)
         }
         pdfChanged(documentID: draft.id)
     }
@@ -414,8 +395,8 @@ final class ReviewModel {
         let previous = lastSave
         let (store, op) = (store, message.op ?? "save")
         lastSave = Task {
-            await previous?.value
             do {
+                try await previous?.value
                 var change = change
                 let file = try await inBackground { try store.document(docID) }
                 if let para = message.para,
@@ -427,37 +408,44 @@ final class ReviewModel {
                 show(card, answerSide: phase == .answer)
             } catch {
                 phase = .failed(error.localizedDescription)
+                throw error
             }
         }
     }
 
     // MARK: - Leaving a card
 
+    /// Leaves the side of the card shown, its paragraph saved, for what comes next: its back, or the
+    /// next card. If either fails, studying stops (Phase.failed).
+    private func leaveCard(for next: (ReviewCard) async throws -> Void) async {
+        guard let card, !busy else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            try await leavePage()
+            try await next(card)
+        } catch {
+            phase = .failed(error.localizedDescription)
+        }
+    }
+
     /// Saves the paragraph if it was edited, and waits for every save.
-    private func leavePage() async {
+    private func leavePage() async throws {
         if let json = try? await page.call("return irLeave();") as? String {
             handle(command: json)
         }
-        await lastSave?.value
+        try await lastSave?.value
     }
 
     /// Makes the note from the fields written on a paragraph card's back
     /// (Create), as the add-on does when the card is left. Empty fields are
-    /// saved as they are; with nothing written, nothing happens. If the note
-    /// can't be made, an alert says why.
-    private func commitDraft() async {
+    /// saved as they are; with nothing written, nothing happens.
+    private func commitDraft() async throws {
         guard let draft else { return }
         self.draft = nil
-        let store = store
-        do {
-            _ = try await inBackground {
-                try store.createQuiz(
-                    kind: draft.kind, on: draft.card, values: draft.values, text: draft.text, deckID: draft.card.deckID)
-            }
-        } catch {
-            // Enumeration makes a card of each item (the help's Make cards from a paragraph).
-            let cards = draft.kind == .enumeration ? "cards" : "card"
-            report(.init(title: "Couldn’t make the \(draft.kind.title) \(cards)", message: error.localizedDescription))
+        _ = try await inBackground { [store] in
+            try store.createQuiz(
+                kind: draft.kind, on: draft.card, values: draft.values, text: draft.text, deckID: draft.card.deckID)
         }
     }
 
@@ -496,40 +484,36 @@ final class ReviewModel {
     // MARK: - Showing cards
 
     /// The next card, or All Done when the cards have run out.
-    private func loadNextCard() async {
-        await lastSave?.value
-        do {
-            let deckID = deckID
-            let next = try await inBackground { [session] in try session.nextCard(in: deckID) }
-            editing = false
-            pageState = PageState()
-            font = FontState()
-            guard let next else {
-                card = nil
-                irCard = nil
-                bookmarked = false
-                hasPDF = false
-                answerTimer = nil
-                phase = .finished
-                finished()
-                return
-            }
-            card = next
-            let (nextIRCard, timerOptions, isBookmarked) = try await inBackground { [store, session] in
-                (try store.card(for: next.card), try session.timerOptions(next.card),
-                 try store.isBookmarked(noteID: next.card.noteID))
-            }
-            irCard = nextIRCard
-            bookmarked = isBookmarked
-            hasPDF = nextIRCard.map { store.has(.pdf, $0.docID) } ?? false
-            pick = Int.random(in: 0..<1_000_000)
-            show(next, answerSide: false)
-            phase = .question
-            shownAt = .now
-            answerTimer = timerOptions.shows ? AnswerTimer(start: shownAt, options: timerOptions) : nil
-        } catch {
-            phase = .failed(error.localizedDescription)
+    private func loadNextCard() async throws {
+        try await lastSave?.value
+        let deckID = deckID
+        let next = try await inBackground { [session] in try session.nextCard(in: deckID) }
+        editing = false
+        pageState = PageState()
+        font = FontState()
+        guard let next else {
+            card = nil
+            irCard = nil
+            bookmarked = false
+            hasPDF = false
+            answerTimer = nil
+            phase = .finished
+            finished()
+            return
         }
+        card = next
+        let (nextIRCard, timerOptions, isBookmarked) = try await inBackground { [store, session] in
+            (try store.card(for: next.card), try session.timerOptions(next.card),
+             try store.isBookmarked(noteID: next.card.noteID))
+        }
+        irCard = nextIRCard
+        bookmarked = isBookmarked
+        hasPDF = nextIRCard.map { store.has(.pdf, $0.docID) } ?? false
+        pick = Int.random(in: 0..<1_000_000)
+        show(next, answerSide: false)
+        phase = .question
+        shownAt = .now
+        answerTimer = timerOptions.shows ? AnswerTimer(start: shownAt, options: timerOptions) : nil
     }
 
     /// Shows the card from its document, read fresh each time.

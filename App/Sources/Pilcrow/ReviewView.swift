@@ -35,7 +35,7 @@ struct ReviewView: View {
                 }
             case .failed(let message):
                 ContentUnavailableView(
-                    "Couldn’t Show Card", systemImage: "exclamationmark.triangle", description: Text(message))
+                    "Couldn’t Continue Studying", systemImage: "exclamationmark.triangle", description: Text(message))
             }
         }
         // A card or side drawn anew replaces the page's text, so typing on the one

@@ -106,7 +106,7 @@ enum Commands {
             if let browser { let documents = selected; Task { await browser.markAsRead(documents) } }
         }
         actions.add("remove-from-dossier", enabled: { browser?.canRemove(selected) == true }) {
-            if let browser { let documents = selected; Task { await browser.remove(documents) } }
+            if let browser { let documents = selected; browser.remove(documents) }
         }
         actions.add("delete-documents", enabled: { browser?.canDelete(selected) == true }) { browser?.documentsToDelete = selected }
         actions.add("settings", ["<Control>comma"]) { SettingsDialog.show() }

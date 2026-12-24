@@ -65,8 +65,15 @@ struct FileDialogs: ViewModifier {
                     CopyProfileSheet(direction: direction, model: model)
                 }
             }
-            // A failed import, or what a copy did, one alert after another.
-            .alerts($model.alerts)
+            // A failed import, or what a copy did, one alert after another: the first until it is answered.
+            .alert(
+                model.alerts.first?.title ?? "",
+                isPresented: Binding { !model.alerts.isEmpty } set: { if !$0, !model.alerts.isEmpty { model.alerts.removeFirst() } }
+            ) {
+                Button("OK") {}
+            } message: {
+                Text(model.alerts.first?.message ?? "")
+            }
     }
 
     private var copyTitle: String {
@@ -88,22 +95,6 @@ struct FileDialogs: ViewModifier {
         return "\(to)’s Tier decks are replaced with \(from)’s, and \(from)’s document files are copied to \(to). "
             + "Both collections and their media folders are backed up first. "
             + "Quit Anki first: Pilcrow reads and writes Anki’s collection only while Anki is closed."
-    }
-}
-
-extension View {
-    /// Alerts one after another, each with OK: the first until it is answered, then the next.
-    func alerts(_ alerts: Binding<[CollectionModel.AlertText]>) -> some View {
-        alert(
-            alerts.wrappedValue.first?.title ?? "",
-            isPresented: Binding { !alerts.wrappedValue.isEmpty } set: {
-                if !$0, !alerts.wrappedValue.isEmpty { alerts.wrappedValue.removeFirst() }
-            }
-        ) {
-            Button("OK") {}
-        } message: {
-            Text(alerts.wrappedValue.first?.message ?? "")
-        }
     }
 }
 

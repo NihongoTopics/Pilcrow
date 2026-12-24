@@ -152,41 +152,18 @@ public struct IRList: Sendable {
 public struct IRTiers: Sendable {
     /// Each Tier's documents' IDs, Tier 1's first: in the order of their first
     /// new card in Anki's new card order, those with no new cards last.
-    public fileprivate(set) var documents: [[String]]
+    public let documents: [[String]]
     /// Each document's Progress and Comprehension, by its ID.
     public let progress: [String: IRDocumentProgress]
     /// Each document's deck (IRStore.deck(of:)), by its ID; none for a document with no cards.
-    public fileprivate(set) var decks: [String: Int64]
+    public let decks: [String: Int64]
     /// When the last studied of each document's cards was studied, by its ID; none if none was.
     public let lastStudied: [String: Date]
     /// When Anki's today started.
     let today: Date
-    /// Each document's first new card's position, and its place among the documents, for its place in its Tier.
-    let firstNew: [String: Int]
-    let order: [String: Int]
     /// Each Tier's new cards that aren't suspended, in Anki's new card order:
     /// their position, then a note's cards in theirs.
-    fileprivate(set) var newCards: [[IRNewCard]]
-
-    /// A document's place in a Tier's order.
-    func key(_ id: String) -> (Int, Int, Int) {
-        (firstNew[id] == nil ? 1 : 0, firstNew[id] ?? 0, order[id] ?? .max)
-    }
-
-    /// The document's cards moved to a Tier's deck (IRStore.move): it is in
-    /// that Tier now, in its place there, as reading the Tiers again would put it,
-    /// and so are its new cards.
-    public mutating func move(_ id: String, toTier tier: Int, deck: Int64) {
-        guard documents.indices.contains(tier), decks[id] != nil else { return }
-        for index in documents.indices { documents[index].removeAll { $0 == id } }
-        let key = key
-        documents[tier].append(id)
-        documents[tier].sort { key($0) < key($1) }
-        decks[id] = deck
-        let moving = newCards.flatMap { $0.filter { $0.docID == id } }
-        for index in newCards.indices { newCards[index].removeAll { $0.docID == id } }
-        newCards[tier] = (newCards[tier] + moving).sorted { $0.order.lexicographicallyPrecedes($1.order) }
-    }
+    let newCards: [[IRNewCard]]
 
     /// When each Tier's new cards come, study day by study day, as Anki
     /// gathers them (Deck gather order): on day 0, today, the new cards of
@@ -324,9 +301,9 @@ public struct IRListParagraph: Sendable, Identifiable {
 public struct IRDocumentContents: Sendable {
     public let docID: String
     public let paragraphs: [IRBrowserParagraph]
-    /// Its deck, as a list has it (IRList.decks), so File ▸ Change Tier checks it; kept by
-    /// the browser when Change Tier moves the document. None for a document with no cards.
-    public var deckID: Int64?
+    /// Its deck, as a list has it (IRList.decks), so File ▸ Change Tier checks it.
+    /// None for a document with no cards.
+    public let deckID: Int64?
     /// What its cards count, as a list counts them (IRList.progress), from all its cards just
     /// read: the leeches before its title, and the commands its page has, which don't depend
     /// on the list the page is over.
@@ -644,14 +621,11 @@ extension IRStore {
                     order: [Int64(card.anki.newPosition), Int64(card.anki.templateIdx), card.id]))
             }
         }
-        var result = IRTiers(
-            documents: tiers, progress: progress, decks: decks,
+        return IRTiers(
+            documents: tiers.map { tier in tier.sorted { firstNew[$0] ?? .max < firstNew[$1] ?? .max } },
+            progress: progress, decks: decks,
             lastStudied: Self.documentLastStudied(byDocument, try lastStudies()), today: timing.todayStart,
-            firstNew: firstNew,
-            order: Dictionary(documents.enumerated().map { ($1.id, $0) }) { first, _ in first },
             newCards: newCards.map { $0.sorted { $0.order.lexicographicallyPrecedes($1.order) } })
-        result.documents = tiers.map { tier in tier.sorted { result.key($0) < result.key($1) } }
-        return result
     }
 
     /// The deck a document is in, as Tiers has it: the one most of its

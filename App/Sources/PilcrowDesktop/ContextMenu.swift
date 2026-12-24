@@ -56,7 +56,7 @@ final class ContextMenu {
         actions.add("ctx-postpone") { browser.documentsToPostpone = documents }
         actions.add("ctx-unbury") { let documents = documents; Task { await browser.unbury(documents) } }
         actions.add("ctx-mark-as-read") { let documents = documents; Task { await browser.markAsRead(documents) } }
-        actions.add("ctx-remove") { let documents = documents; Task { await browser.remove(documents) } }
+        actions.add("ctx-remove") { let documents = documents; browser.remove(documents) }
         actions.add("ctx-delete") { browser.documentsToDelete = documents }
         actions.add("ctx-study-card") {
             guard let row = shared.row else { return }

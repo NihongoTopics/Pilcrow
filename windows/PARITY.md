@@ -214,11 +214,10 @@ Every item of `Commands.menuBar`, in menu order. Auto rows check that the item e
 | `STU-create-menu` | StudyWindow.swift | Header Create menu button | Menu Cloze, Basic, True or False, Multiple Choice, Enumeration | Auto |
 | `STU-bookmark-button` | StudyWindow.swift | Header Bookmark button | Bookmarks the card; tooltip becomes Remove Bookmark and the icon takes the accent | Auto |
 | `STU-states` | StudyWindow.swift | Study a document until no card is left | "All Done" with "You’ve gone through <title>." (or "All Done for Today") | Auto |
-| `STU-error-states` | StudyWindow.swift | Open a study session while it loads / break the card page / break the collection | Spinner while loading; "Couldn’t Show Card"; "Couldn’t Open the Collection" with the error | Manual |
+| `STU-error-states` | StudyWindow.swift | Open a study session while it loads / break the card page / break the collection | Spinner while loading; "Couldn’t Continue Studying"; "Couldn’t Open the Collection" with the error | Manual |
 | `STU-bottom-bar-hidden` | StudyWindow.swift | Look at the study window while loading or finished | The bottom bar is hidden | Manual |
 | `STU-close` | StudyWindow.swift | Close the Study window (Ctrl+W) | The session finishes; Window > Study disappears | Auto |
 | `STU-info-dialog` | StudyWindow.swift | File > Get Info while studying | The Get Info form opens over the study window | Manual |
-| `STU-alerts` | StudyWindow.swift | An error happens while studying | An alert shows over the study window | Manual |
 | `STU-edit-card` | StudyWindow.swift | Click into the paragraph and edit it | Text edits in place and is saved on flip/answer | Manual |
 
 ## Context menus (ContextMenu.swift)

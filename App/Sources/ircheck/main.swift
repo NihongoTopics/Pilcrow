@@ -602,17 +602,12 @@ check(try [docID, other, progressed].allSatisfy { id in
         && page.progress.newCards == listed?.newCards && page.progress.unstudiedCards == listed?.unstudiedCards
         && page.progress.buriedCards == listed?.buriedCards && page.progress.leeches == listed?.leeches
 }, "a document's page counts its deck and cards as the lists do")
-// Change Tier in the browser: Tiers changed in place match Tiers read again, out of a Tier and back into its place.
-var movedTiers = tiers
+// Out of a Tier and back into its place in it.
 let tier5 = decks[IRDecks.tiers[4]]!
 _ = try store.move(docID: docID, to: tier5)
-movedTiers.move(docID, toTier: 4, deck: tier5)
-let reread = try store.tiers(of: store.documents())
-check(movedTiers.documents == reread.documents && movedTiers.documents[4] == [docID] && movedTiers.decks == reread.decks,
-    "a document moved in Tiers is in its new Tier, as Tiers read again has it")
+check(try store.tiers(of: store.documents()).documents[4] == [docID], "a document moved is in its new Tier")
 _ = try store.move(docID: docID, to: tier3)
-movedTiers.move(docID, toTier: 2, deck: tier3)
-check(movedTiers.documents == tiers.documents && movedTiers.decks == tiers.decks, "and back in its place in its Tier")
+check(try store.tiers(of: store.documents()).documents == tiers.documents, "and back in its place in its Tier")
 // Delete from Collection: the document's IR2 notes, kept for the statistics; its two files and its images, into Anki's
 // media trash; its place in the dossiers and its info.
 let doomed = try store.importDocument(

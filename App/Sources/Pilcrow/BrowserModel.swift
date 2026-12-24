@@ -57,10 +57,8 @@ final class BrowserModel {
     /// again, so the preview draws it anew.
     private(set) var documentHTML: String?
     private(set) var documentRevision = 0
-    /// Why the list, or the document, couldn't be read, until it can be.
-    var error: String? { listError ?? contentsError }
-    private var listError: String?
-    private var contentsError: String?
+    /// Why the list couldn't be read, until it can be.
+    private(set) var error: String?
     /// The sidebar row chosen. Choosing another row closes the pages over the list, as SwiftUI's split view does too.
     var selection: SidebarItem? = .today {
         didSet {
@@ -258,8 +256,8 @@ final class BrowserModel {
     /// Whether Today is read again: not while a list of cards is studied, as reading it would
     /// make IR2 the current deck in place of the session's.
     private var readsToday: Bool { !collection.inCustomStudy }
-    /// The decks of the documents the lists shown read (IRList.decks, IRTiers.decks), and of
-    /// those Change Tier moved since; deckID(of:) is what is known of a document's.
+    /// The decks of the documents the lists shown read (IRList.decks, IRTiers.decks);
+    /// deckID(of:) is what is known of a document's.
     private var decks: [String: Int64] = [:]
     /// Tells the user of a save that failed, in an alert over the browser (CollectionModel.alerts).
     private func report(_ alert: CollectionModel.AlertText) { collection.alerts.append(alert) }
@@ -391,31 +389,19 @@ final class BrowserModel {
     /// changed, keeping the selection where it still exists. While a list of
     /// cards is studied, Today stays as it was (readsToday).
     func reload() async {
-        guard let store else { return }
-        do {
-            try await readChanges(store)
-        } catch {
-            return listError = error.localizedDescription
-        }
-        // A new selection is read by the view (BrowserView's task), not here as well,
-        // unless none is read yet: the view asks before the collection is open.
-        if shown.position == listPosition || listed == nil { await loadList() }
+        await loadList()
         if contentsRevision != revision { await loadContents() }
     }
 
     /// If what the lists are read from has changed, reads the documents, the dossiers and the
-    /// bookmarks again and forgets the lists read. The dossiers and the favorites are read as they were
-    /// last changed here: once they are saved, and again if they change meanwhile.
+    /// bookmarks again and forgets the lists read. The dossiers and the favorites are read as they are
+    /// put in place, as they are written where they are changed (save), so neither misses the other.
     private func readChanges(_ store: IRStore) async throws {
-        let save = lastSave
-        await save?.value
         let revision = try await inBackground { try store.revision() }
         guard revision != self.revision else { return }
-        let read = try await inBackground {
-            (try store.documents(), try store.dossiers(), try store.favorites(), try store.bookmarks())
-        }
-        guard lastSave == save else { return try await readChanges(store) }
-        (documents, dossiers, favorites, bookmarks) = read
+        let read = try await inBackground { (try store.documents(), try store.bookmarks()) }
+        (dossiers, favorites) = (try store.dossiers(), try store.favorites())
+        (documents, bookmarks) = read
         self.revision = revision
         reads = [:]
         keepSelectionShown()
@@ -434,7 +420,7 @@ final class BrowserModel {
         guard let store else { return }
         do {
             try await readChanges(store)
-            listError = nil
+            error = nil
             let (position, revision) = (listPosition, revision)
             // No list: no row chosen, as Settings ▸ Sidebar hides every row there is.
             guard let item = position.item else { return show(ListRead(), rows: [:], at: position) }
@@ -443,9 +429,8 @@ final class BrowserModel {
             guard let read = try await keptRead(item, from: store) else { return }
             let found = position.query.isEmpty ? read : try await searched(read, of: item, for: position.query, from: store)
             let rows = await cardRows(of: found.list, in: item)
-            guard listPosition == position else { return }
-            // What it was read from changed meanwhile.
-            guard self.revision == revision else { return await loadList() }
+            // Another page was opened meanwhile, or what this one is read from changed: whoever did it reads the list.
+            guard listPosition == position, self.revision == revision else { return }
             // Today's and Recently Studied's are read with their percentages, below.
             if let tiers = read.tiers { keepDecks(tiers.decks, of: documents.map(\.id)) }
             if let list = read.list, item != .today, item != .recentlyStudied { keepDecks(list.decks, of: read.titles.map(\.id)) }
@@ -466,7 +451,7 @@ final class BrowserModel {
                 }
             }
         } catch {
-            listError = error.localizedDescription
+            self.error = error.localizedDescription
         }
     }
 
@@ -609,26 +594,14 @@ final class BrowserModel {
     /// whose page is shown, for its paragraph cards. For either, what its commands need (progress(of:),
     /// canMakeMissingCards).
     func loadContents() async {
-        contentsError = nil
-        let revision = revision
-        guard let store, let id = contextDocID else {
-            contents = nil
-            documentHTML = nil
-            contentsRevision = revision
-            return
-        }
-        do {
-            let (contents, html) = try await inBackground { (try store.contents(of: id), try? store.document(id)) }
-            guard contextDocID == id else { return }
-            // What it was read from changed meanwhile.
-            guard self.revision == revision else { return await loadContents() }
-            self.contents = contents
-            contentsRevision = revision
-            documentHTML = html
-            documentRevision += 1
-        } catch {
-            contentsError = error.localizedDescription
-        }
+        let (id, revision) = (contextDocID, revision)
+        var read: (contents: IRDocumentContents, html: String?)?
+        if let store, let id { read = try? await inBackground { (try store.contents(of: id), try? store.document(id)) } }
+        guard contextDocID == id else { return }
+        contents = read?.contents
+        documentHTML = read?.html
+        contentsRevision = revision
+        documentRevision += 1
     }
 
     /// Whether a page's document, or its author, subject, classification, website or type, is still there.
@@ -666,39 +639,21 @@ final class BrowserModel {
 
     /// Change Tier: moves the cards of all the documents' IR2 notes to that
     /// Tier's deck, as the study window's Change Tier does (IRStore.move);
-    /// a document with no cards stays where it is. Each document is in that
-    /// Tier at once, in Tiers too, without reading all the cards again:
-    /// they stay selected, under their new Tier, as an item of a list
-    /// Finder groups by Kind goes to its new group, and the first of them
-    /// selected comes into sight (rowToReveal). Today is read again, as
-    /// each Tier's limits make its queue.
+    /// a document with no cards stays where it is. They stay selected, in
+    /// Tiers under their new Tier, as an item of a list Finder groups by Kind
+    /// goes to its new group, and the first of them selected comes into sight
+    /// (rowToReveal).
     func move(_ documentIDs: [String], to deck: Int64) async {
         let moving = documentIDs.filter { deckID(of: $0).map { $0 != deck } ?? false }
         guard !moving.isEmpty else { return }
-        for documentID in moving { await move(documentID, to: deck) }
+        let title = documents.first { $0.id == moving[0] }?.title ?? ""
+        // Documents moved before the one that failed stay moved.
+        await change(failure: moving.count == 1 ? "Couldn’t move “\(title)”" : "Couldn’t move the documents") { store in
+            for id in moving { _ = try store.move(docID: id, to: deck) }
+        }
         if listed == .tiers { shown.reveal(moving) }
-        // Once, after all of them.
-        await queueChanged()
-    }
-
-    private func move(_ documentID: String, to deck: Int64) async {
-        guard let store else { return }
-        do {
-            _ = try await inBackground { try store.move(docID: documentID, to: deck) }
-        } catch {
-            // In an alert, for each document that didn't move; the list stays as it is.
-            let title = documents.first { $0.id == documentID }?.title ?? ""
-            let tier = tierDecks.firstIndex(of: deck).map { IRDecks.tierNames[$0] } ?? "the Tier"
-            report(.init(title: "Couldn’t move “\(title)” to \(tier)", message: error.localizedDescription))
-            return
-        }
-        decks[documentID] = deck
-        if contents?.docID == documentID { contents?.deckID = deck }
-        // A card of it shown in the study window takes its new Tier for the notes made from it.
-        collection.review?.moved(documentID, to: deck)
-        if let tier = tierDecks.firstIndex(of: deck) {
-            for list in lists.values { list.move(documentID, toTier: tier, deck: deck) }
-        }
+        // A card of one shown in the study window takes its Tier for the notes made from it.
+        for id in moving { if let deck = deckID(of: id) { collection.review?.moved(id, to: deck) } }
     }
 
     // MARK: - Postpone Document
@@ -864,25 +819,12 @@ final class BrowserModel {
     /// status changes, and with it Today's queue and the documents' places in their Tiers.
     private func change(failure: String, _ command: @escaping @Sendable (IRStore) throws -> Void) async {
         guard let store else { return }
-        // Deleting a document takes it out of the dossiers and the favorites as they are saved.
-        await lastSave?.value
         do {
             try await inBackground { try command(store) }
         } catch {
             report(.init(title: failure, message: error.localizedDescription))
         }
         await reload()
-    }
-
-    /// Today's queue changed, as each Tier's limits make it: Today, if shown,
-    /// is read again; so is Tiers' schedule, whose first day is Today's.
-    private func queueChanged() async {
-        if listed == .today { await loadList() }
-        guard listed == .tiers, readsToday, let store, let deckID,
-              let today = try? await inBackground({ try store.today(deckID: deckID) })
-        else { return }
-        self.today = today
-        scheduleTiers()
     }
 
     // MARK: - Bookmarks
@@ -1122,43 +1064,30 @@ final class BrowserModel {
     /// can't be saved, an alert says why.
     func saveInfo(_ draft: SeveralInfoDraft) async {
         severalInfoDraft = nil
-        guard let store else { return }
         let changed = draft.changed
         guard !changed.isEmpty else { return }
         let updates = changed.map { field in
             (field, draft.values[field, default: ""].trimmed.isEmpty ? nil : draft.values[field, default: ""].trimmed)
         }
         let documents = draft.documentIDs.compactMap { id in self.documents.first { $0.id == id } }
-        do {
-            try await inBackground {
-                for document in documents {
-                    var info = store.info(of: document)
-                    for (field, value) in updates { info[keyPath: field.keyPath] = value }
-                    try store.setInfo(info, of: document.id)
-                }
+        // As for one document; the documents before one that failed keep what was saved.
+        await change(failure: "Couldn’t save the documents’ info") { store in
+            for document in documents {
+                var info = store.info(of: document)
+                for (field, value) in updates { info[keyPath: field.keyPath] = value }
+                try store.setInfo(info, of: document.id)
             }
-        } catch {
-            // As for one document; the documents before the one that failed keep what was saved.
-            report(.init(title: "Couldn’t save the documents’ info", message: error.localizedDescription))
         }
-        await reload()
     }
 
     /// Saves what Get Info has (DocumentInfoDraft.save), and reads the documents
     /// and lists again. If it can't be saved, an alert says why.
     func saveInfo(_ draft: DocumentInfoDraft) async {
         infoDraft = nil
-        guard let store else { return }
-        do {
-            try await draft.save(to: store)
-        } catch {
-            // In an alert; the list stays as it is.
-            report(.init(title: "Couldn’t save the document’s info", message: error.localizedDescription))
-        }
+        await change(failure: "Couldn’t save the document’s info") { store in try draft.save(to: store) }
         // Get Info may have added a PDF to the document or removed its PDF, and the study window
         // may show a card of it.
         collection.review?.pdfChanged(documentID: draft.id)
-        await reload()
     }
 
     /// File ▸ Export Citations…, for the documents selected that have a
@@ -1243,7 +1172,6 @@ final class BrowserModel {
         guard !new.isEmpty else { return }
         dossiers[index].documents += new
         saveDossiers()
-        if listed == .dossier(id) { Task { await loadList() } }
     }
 
     /// The dossier shown, or the one a document's page is open over, for Delete Dossier and Remove from Dossier.
@@ -1299,14 +1227,13 @@ final class BrowserModel {
     /// and stay in the collection, as Photos' Remove from Album keeps the
     /// photos in the library. The page of one of them closes, as the list it
     /// was opened from no longer has it.
-    func remove(_ documents: [IRDocument]) async {
+    func remove(_ documents: [IRDocument]) {
         guard let dossier = listedDossier, let index = dossiers.firstIndex(of: dossier) else { return }
         let ids = Set(documents.map(\.id))
         for list in lists.values { list.showNext(after: ids) }
         dossiers[index].documents.removeAll { ids.contains($0) }
         saveDossiers()
         if let page = path.firstIndex(where: { $0.item.document.map(ids.contains) == true }) { path.removeSubrange(page...) }
-        await loadList()
     }
 
     /// A subject's statistics, as IRStore has them; a Smart Dossier's, of the documents its search finds now.
@@ -1314,7 +1241,7 @@ final class BrowserModel {
         guard let store else { return nil }
         if case .dossier(let id) = subject {
             // A Statistics window may be restored before the browser has read the dossiers.
-            try await readChanges(store)
+            await reload()
             let item = SidebarItem.dossier(id)
             if search(of: item) != nil {
                 try await readToday(for: item, from: store)
@@ -1400,31 +1327,21 @@ final class BrowserModel {
         saveFavorites()
     }
 
-    private func saveFavorites() {
-        save(failure: "Couldn’t save the favorites") { [favorites] store in try store.save(favorites) }
-    }
-
+    private func saveFavorites() { save("favorites") { try $0.save(favorites) } }
     private func saveDossiers() {
+        save("dossiers") { try $0.save(dossiers) }
         // The lists read may be of a dossier as it was.
         revision = nil
-        save(failure: "Couldn’t save the dossiers") { [dossiers] store in try store.save(dossiers) }
+        Task { await loadList() }
     }
 
-    /// The dossiers' or the favorites' last save, which may still be under way.
-    private var lastSave: Task<Void, Never>?
-
-    /// Saves the dossiers or the favorites, off the main actor, one save after another, so that the last
-    /// change is the one kept. If it can't, an alert says why; the sidebar shows them as changed until
-    /// they are read again.
-    private func save(failure: String, _ write: @escaping @Sendable (IRStore) throws -> Void) {
-        guard let store else { return }
-        lastSave = Task { [previous = lastSave] in
-            await previous?.value
-            do {
-                try await inBackground { try write(store) }
-            } catch {
-                report(.init(title: failure, message: error.localizedDescription))
-            }
+    /// Writes the dossiers' or the favorites' file, a small one, as it changes, as the study settings are.
+    /// If it can't, an alert says why.
+    private func save(_ name: String, _ write: (IRStore) throws -> Void) {
+        do {
+            if let store { try write(store) }
+        } catch {
+            report(.init(title: "Couldn’t save the \(name)", message: error.localizedDescription))
         }
     }
 

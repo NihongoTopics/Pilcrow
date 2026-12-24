@@ -54,28 +54,12 @@ final class CollectionModel {
     var studying = false {
         didSet {
             guard studying != oldValue else { return }
-            if studying {
-                startReview()
-            } else {
-                // Closing the study window ends studying, and the next session is Anki's queue unless chosen otherwise.
-                let (left, wasCustom) = (review, source != .queue)
-                review = nil
-                // Alerts the study window didn't show go to the browser's.
-                alerts += studyAlerts
-                studyAlerts = []
-                source = .queue
-                emptying = wasCustom
-                Task {
-                    // The paragraph and fields written on the card are saved first, by the card's model,
-                    // which holds its page until then.
-                    await left?.finish()
-                    // A list chosen meanwhile empties the session itself, as it is built.
-                    if wasCustom, source == .queue { await emptyCustomStudy() } else { emptying = false }
-                }
-            }
+            // Closing the study window ends studying, and the next session is Anki's queue unless chosen
+            // otherwise. Opened again before the last session has ended, it starts as that ends (study).
+            if !studying { study(.queue) } else if review == nil { startReview() }
         }
     }
-    /// The study window's card; nil while it is closed.
+    /// The study window's session; nil once the window is closed and what was written in it is saved.
     private(set) var review: ReviewModel? {
         willSet { if let review { sourceText = review.sourceText } }
     }
@@ -100,9 +84,6 @@ final class CollectionModel {
     var copyProfiles: [String] = []
     var copyProfile = ""
     var alerts: [AlertText] = []
-    /// The study window's alerts, one after another: a save of the card shown that failed
-    /// (the fields written with Create, Get Info).
-    var studyAlerts: [AlertText] = []
 
     struct AlertText: Error {
         let title: String
@@ -281,11 +262,7 @@ final class CollectionModel {
             let today = try? await inBackground({ try backend.schedTimingToday().daysElapsed }),
             today != day
         else { return }
-        do {
-            try await readHealth(of: today, store)
-        } catch {
-            alerts.append(AlertText(title: "Couldn’t read the collection’s Health", message: error.localizedDescription))
-        }
+        try? await readHealth(of: today, store)
         await applyLimits()
         self.day = today
     }
@@ -308,18 +285,16 @@ final class CollectionModel {
     func applyLimits() async {
         guard let backend, let deck else { return }
         let (limits, multiplier) = (StudyLimits(backend: backend, parentID: deck.id), multiplier)
-        do {
-            (baseLimits, dayCounts) = try await inBackground {
-                try limits.apply(multiplier)
-                return (try limits.base(), try limits.today())
-            }
-        } catch {
-            alerts.append(AlertText(title: "Couldn’t set today’s study limits", message: error.localizedDescription))
+        if let read = try? await inBackground({
+            try limits.apply(multiplier)
+            return (try limits.base(), try limits.today())
+        }) {
+            (baseLimits, dayCounts) = read
         }
         // Tiers' new cards come at the new limits.
         browser.scheduleTiers()
         // A deck that was done for today may have cards again; a list of cards is done.
-        if review?.phase == .finished, source == .queue { startReview() }
+        if let review, review.phase == .finished, review.source == .queue { startReview() }
     }
 
     /// Reads each deck's cards left to study today again.
@@ -336,16 +311,20 @@ final class CollectionModel {
     /// starts on the new cards, even the same ones again: the card on screen
     /// is left (its paragraph and fields saved) for the first of them. Of
     /// several asked for while that card is left, the last one is studied.
+    /// Of a window that has closed, only the session ends.
     func study(_ source: StudySource) {
         self.source = source
-        guard studying, let review else { return }
+        guard let review else { return }
         studyRequests += 1
         let request = studyRequests
         Task {
             await review.finish()
             guard self.review === review, request == studyRequests else { return }
-            // Building the next session empties the deck first; Anki's queue needs it emptied here.
-            if source == .queue { await emptyCustomStudy() }
+            // Studying a list of cards ends: they go back to their decks (Anki's Empty), so IR2's queue
+            // and Today are as they would be in Anki. Building the next list's session does it too.
+            if source == .queue, inCustomStudy, let backend {
+                try? await inBackground { try ReviewSession(backend: backend).emptyCustomStudy() }
+            }
             guard request == studyRequests else { return }
             startReview()
         }
@@ -357,43 +336,19 @@ final class CollectionModel {
     /// they aren't in IR2's queue (in Anki, a filtered deck's cards are
     /// studied only there) and the browser leaves Today as it was until the
     /// session ends.
-    var inCustomStudy: Bool { (studying && source != .queue) || emptying }
-    private var emptying = false
-
-    /// Studying a list of cards ends: they go back to their decks (Anki's
-    /// Empty), so IR2's queue and Today are as they would be in Anki.
-    private func emptyCustomStudy() async {
-        guard let backend else { return }
-        let session = ReviewSession(backend: backend)
-        emptying = true
-        defer { emptying = false }
-        do {
-            try await inBackground { try session.emptyCustomStudy() }
-        } catch {
-            alerts.append(AlertText(title: "Couldn’t return the cards to their Tiers", message: error.localizedDescription))
-        }
-    }
+    var inCustomStudy: Bool { review.map { $0.source != .queue } ?? false }
 
     private func startReview() {
-        guard let backend, let store, let deck else {
+        guard studying, let backend, let store, let deck else {
             review = nil
             return
         }
         let review = ReviewModel(
             session: ReviewSession(backend: backend), store: store, deckID: deck.id, source: source,
             autoPostpone: autoPostpone, sourceText: sourceText,
-            report: { [weak self] alert in self?.reportStudyFailure(alert) },
             finished: { [weak self] in self?.goOn() })
         self.review = review
         Task { await review.start() }
-    }
-
-    /// A save of the study window's card failed: an alert in the study window
-    /// while it is open, as TextEdit shows on a document's window that it
-    /// couldn't be saved; else over the browser, as a failed import is told
-    /// (the study window closed while the card was saved).
-    private func reportStudyFailure(_ alert: AlertText) {
-        if studying { studyAlerts.append(alert) } else { alerts.append(alert) }
     }
 
     /// Imports files and web pages one after another, telling the user of each one that couldn't be;

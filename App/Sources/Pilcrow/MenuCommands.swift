@@ -140,27 +140,13 @@ struct MenuCommands: Commands {
                     if let browser { Task { await browser.move(selected.map(\.id), to: id) } }
                 }
             }
-            // Beside Change Tier, as they all change when the documents are read: for the documents selected
-            // in the browser, or the one its right pane shows; not the study window's. Study Next, as
-            // Music's Play Next, puts their new cards first; Postpone Document, after an alert, last.
-            Button("Study Next") { Task { await browser?.studyNext(selected) } }
-                .disabled(browser?.canStudyNext(selected) != true)
-            // For one document, after a sheet that asks for the days; not the study window's.
-            Button("Set Reminder…") { Task { await browser?.askForReminder(selected) } }
-                .disabled(browser?.canSetReminder(selected) != true)
-            Button(BrowserView.postponeTitle(selected)) { browser?.documentsToPostpone = selected }
-                .disabled(browser?.canPostpone(selected) != true)
-            // Brings their buried cards back today: those Postpone Document buried, and those Anki buried
-            // after a card of their note was studied. Anki's own word, as the cards' status is Buried.
-            Button("Unbury Cards") { Task { await browser?.unbury(selected) } }
-                .disabled(browser?.canUnbury(selected) != true)
-            // For completely new documents, read elsewhere: after the commands for when to read them. No
-            // alert, and Mail's words.
-            Button("Mark as Read") { Task { await browser?.markAsRead(selected) } }
-                .disabled(browser?.canMarkAsRead(selected) != true)
+            ForEach(ReadingItem.allCases, id: \.self) { item in
+                Button(item.title(selected)) { item.run(selected, in: browser) }
+                    .disabled(!item.applies(selected, in: browser))
+            }
             Divider()
             // Takes the documents out of the dossier the browser lists.
-            Button("Remove from Dossier") { Task { await browser?.remove(selected) } }
+            Button("Remove from Dossier") { browser?.remove(selected) }
                 .disabled(browser?.canRemove(selected) != true)
             // For the same documents, after an alert; not the study window's.
             Button("Delete from Collection") { browser?.documentsToDelete = selected }

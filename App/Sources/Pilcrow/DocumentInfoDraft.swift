@@ -142,23 +142,20 @@ struct DocumentInfoDraft: Identifiable {
     /// The source URL is written at the start of the document. A PDF or
     /// citation chosen is added, in place of the one it had; one removed goes
     /// into Anki's media trash (IRStore.remove).
-    func save(to store: IRStore) async throws {
+    func save(to store: IRStore) throws {
         let nonEmpty = { (text: String) in text.trimmed.isEmpty ? nil : text.trimmed }
         let newTitle = nonEmpty(title)
         let info = IRDocumentInfo(
             title: newTitle == importedTitle ? nil : newTitle, author: nonEmpty(author), date: nonEmpty(date),
             subject: nonEmpty(subject), classification: nonEmpty(classification), type: nonEmpty(type),
             comments: nonEmpty(comments))
-        let draft = self
-        try await inBackground {
-            try store.setInfo(info, of: draft.id)
-            try store.setSource(draft.id, draft.source)
-            for (attachment, attached) in [(IRAttachment.pdf, draft.pdf), (.citation, draft.citation)] {
-                switch attached {
-                case .kept: break
-                case .chosen(let file): try store.set(attachment, draft.id, from: file)
-                case .absent: try store.remove(attachment, draft.id)
-                }
+        try store.setInfo(info, of: id)
+        try store.setSource(id, source)
+        for (attachment, attached) in [(IRAttachment.pdf, pdf), (.citation, citation)] {
+            switch attached {
+            case .kept: break
+            case .chosen(let file): try store.set(attachment, id, from: file)
+            case .absent: try store.remove(attachment, id)
             }
         }
     }

@@ -75,7 +75,7 @@ final class StudyWindow {
         let done = Gtk.statusPage("All Done", icon: "object-select-symbolic")
         doneTitle = done
         gtk_stack_add_named(pl_stack(stack), done, "done")
-        failedPage = Gtk.statusPage("Couldn’t Show Card", icon: "dialog-warning-symbolic")
+        failedPage = Gtk.statusPage("Couldn’t Continue Studying", icon: "dialog-warning-symbolic")
         gtk_stack_add_named(pl_stack(stack), failedPage, "failed")
         errorPage = Gtk.statusPage("Couldn’t Open the Collection", icon: "dialog-warning-symbolic")
         gtk_stack_add_named(pl_stack(stack), errorPage, "error")
@@ -229,11 +229,6 @@ final class StudyWindow {
         if let draft = review.infoDraft, InfoDialog.shownDraft != draft.id {
             InfoDialog.show(draft, suggestions: review.infoSuggestions, over: window,
                             cancel: { review.infoDraft = nil }, save: { draft in Task { await review.saveInfo(draft) } })
-        }
-        if let alert = model.studyAlerts.first, !AlertQueue.showing {
-            AlertQueue.show(alert, over: window) { [weak self] in
-                if self?.model.studyAlerts.isEmpty == false { self?.model.studyAlerts.removeFirst() }
-            }
         }
     }
 

@@ -80,6 +80,51 @@ struct DocumentCommand {
     }
 }
 
+/// The commands of File beside Change Tier, which change when documents are
+/// read, in the menu's order: for the documents selected in the browser, or
+/// the one its right pane shows, or those a context menu is for; not the study
+/// window's. The menu bar dims those that don't apply; a context menu leaves them out.
+enum ReadingItem: CaseIterable {
+    /// Puts their new cards first, as Music's Play Next; for one document, a sheet that asks for the
+    /// days; puts them last, after an alert; brings their buried cards back today (Anki's own word, as
+    /// the cards' status is Buried); for completely new documents, read elsewhere, in Mail's words.
+    case studyNext, setReminder, postpone, unbury, markAsRead
+
+    func title(_ documents: [IRDocument]) -> String {
+        switch self {
+        case .studyNext: "Study Next"
+        case .setReminder: "Set Reminder…"
+        // As Finder's Compress names how many it takes.
+        case .postpone: documents.count > 1 ? "Postpone Documents" : "Postpone Document"
+        case .unbury: "Unbury Cards"
+        case .markAsRead: "Mark as Read"
+        }
+    }
+
+    @MainActor func applies(_ documents: [IRDocument], in browser: BrowserModel?) -> Bool {
+        guard let browser else { return false }
+        return switch self {
+        case .studyNext: browser.canStudyNext(documents)
+        case .setReminder: browser.canSetReminder(documents)
+        case .postpone: browser.canPostpone(documents)
+        case .unbury: browser.canUnbury(documents)
+        case .markAsRead: browser.canMarkAsRead(documents)
+        }
+    }
+
+    @MainActor func run(_ documents: [IRDocument], in browser: BrowserModel?) {
+        Task {
+            switch self {
+            case .studyNext: await browser?.studyNext(documents)
+            case .setReminder: await browser?.askForReminder(documents)
+            case .postpone: browser?.documentsToPostpone = documents
+            case .unbury: await browser?.unbury(documents)
+            case .markAsRead: await browser?.markAsRead(documents)
+            }
+        }
+    }
+}
+
 /// The Format menu's items, which the study window's toolbar has too, with their symbols.
 enum FormatItem: String {
     case bold, italic, underline, highlight, superscript, `subscript`

@@ -101,14 +101,6 @@ final class BrowserList {
         tierSchedule = tiers?.schedule(today: browser.queuedNewCards, limits: browser.dailyNewCards)
     }
 
-    /// A document moved to another Tier (File ▸ Change Tier) is in it at once, if this is Tiers.
-    func move(_ documentID: String, toTier tier: Int, deck: Int64) {
-        guard tiers != nil else { return }
-        tiers?.move(documentID, toTier: tier, deck: deck)
-        groupTiers()
-        sortRows()
-    }
-
     // MARK: - Its view and its sorts
 
     /// How it is shown. Changing it leaves the document the right pane shows, as Xcode's

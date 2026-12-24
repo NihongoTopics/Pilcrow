@@ -103,7 +103,7 @@ struct BrowserView: View {
             isPresented: $browser.documentsToPostpone.isPresented,
             presenting: browser.documentsToPostpone
         ) { documents in
-            Button(Self.postponeTitle(documents)) { Task { await browser.postpone(documents) } }
+            Button(ReadingItem.postpone.title(documents)) { Task { await browser.postpone(documents) } }
             Button("Cancel", role: .cancel) {}
         } message: { documents in
             if documents.count == 1 {
@@ -175,11 +175,6 @@ struct BrowserView: View {
         documents.count == 1
             ? "Are you sure you want to postpone “\(documents[0].title)”?"
             : "Are you sure you want to postpone these \(documents.count) documents?"
-    }
-
-    /// File ▸ Postpone Document, or Postpone Documents for several, as Finder's Compress names how many it takes.
-    static func postponeTitle(_ documents: [IRDocument]) -> String {
-        documents.count > 1 ? "Postpone Documents" : "Postpone Document"
     }
 
     private static func deleteQuestion(_ documents: [IRDocument]) -> String {

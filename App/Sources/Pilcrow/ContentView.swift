@@ -66,8 +66,6 @@ struct ContentView: View {
                 // No text in the title bar (without this it shows the window's name).
                 .toolbar(removing: .title)
                 .toolbar(id: Self.toolbarID) { StudyToolbar(review: model.review) }
-                // A save of the card that failed, one alert after another, as the browser tells of a failed import.
-                .alerts(Bindable(model).studyAlerts)
                 .onAppear { model.studying = true }
                 .onDisappear { model.studying = false }
         }

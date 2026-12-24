@@ -3,6 +3,11 @@ import Foundation
 // Foundation in this module or AnkiCore in another finds them.
 @_exported import FoundationNetworking
 
+extension NSString {
+    /// Paths are shown whole here.
+    var abbreviatingWithTildeInPath: String { description }
+}
+
 extension FileManager {
     /// Foundation's replaceItemAt deleted the target and failed here; rename(2) replaces it in one step,
     /// except from another drive.

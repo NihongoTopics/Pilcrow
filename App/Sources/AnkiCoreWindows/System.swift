@@ -4,6 +4,11 @@ import Foundation
 @_exported import FoundationNetworking
 import WinSDK
 
+extension NSString {
+    /// Paths are shown whole here.
+    var abbreviatingWithTildeInPath: String { description }
+}
+
 extension FileManager {
     /// Foundation's replaceItemAt isn't implemented on Windows (it stops the program); MoveFileExW replaces
     /// the target in one step, copying if the new file is on another drive.

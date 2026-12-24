@@ -1374,7 +1374,7 @@ let (gone, finished, trashedInAnki) = try with(pilcrowPlace) { backend, store in
 }
 try IRMediaFolder(pilcrowPlace.media).setCitationTypeNames(["article": "Journal Article"])
 var studySettings = IRStudySettings()
-(studySettings.healthExponent, studySettings.postponesWithLeeches) = (8, true)
+(studySettings.healthExponent, studySettings.postponesWithLeeches, studySettings.defaultTier) = (8, true, "Tier 3")
 try IRMediaFolder(pilcrowPlace.media).setStudySettings(studySettings)
 check(IRMediaFolder(ankiPlace.media).studySettings == IRStudySettings()
     && IRMediaFolder(pilcrowPlace.media).studySettings.autoPostpone == IRAutoPostpone(healthBelow: nil, leeches: 1),

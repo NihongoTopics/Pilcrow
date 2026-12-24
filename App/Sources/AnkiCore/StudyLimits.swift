@@ -102,9 +102,10 @@ public final class StudyLimits: Sendable {
     }
 }
 
-/// Settings ▸ General: the study limit multiplier's base α and Health
-/// exponent β (StudyLimits.multiplier), and Postpone Automatically's two
-/// conditions, each on or off with its number (IRAutoPostpone). The
+/// Settings ▸ General and Import: the study limit multiplier's base α and Health
+/// exponent β (StudyLimits.multiplier), Postpone Automatically's two
+/// conditions, each on or off with its number (IRAutoPostpone), and the Tier
+/// imported documents go into, by its name (IRDecks.tierNames). The
 /// collection's, kept beside the documents (IRStore.studySettings), as Anki
 /// keeps its scheduling preferences in the collection: they decide how much
 /// of the collection is studied each day and what is postponed, so they go
@@ -117,6 +118,7 @@ public struct IRStudySettings: Codable, Equatable, Sendable {
     public var postponeHealth = 70
     public var postponesWithLeeches = false
     public var postponeLeeches = 1
+    public var defaultTier = "Tier 8"
 
     public init() {}
 
@@ -129,6 +131,7 @@ public struct IRStudySettings: Codable, Equatable, Sendable {
         postponeHealth = try values.decodeIfPresent(Int.self, forKey: .postponeHealth) ?? defaults.postponeHealth
         postponesWithLeeches = try values.decodeIfPresent(Bool.self, forKey: .postponesWithLeeches) ?? defaults.postponesWithLeeches
         postponeLeeches = try values.decodeIfPresent(Int.self, forKey: .postponeLeeches) ?? defaults.postponeLeeches
+        defaultTier = try values.decodeIfPresent(String.self, forKey: .defaultTier) ?? defaults.defaultTier
     }
 
     /// The conditions that are on.

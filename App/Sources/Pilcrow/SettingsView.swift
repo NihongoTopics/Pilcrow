@@ -12,7 +12,7 @@ struct SettingsView: View {
     @AppStorage("settingsPane") private var pane = Pane.general
 
     enum Pane: String {
-        case general, sidebar, citations
+        case general, sidebar, importing, citations
     }
 
     var body: some View {
@@ -24,6 +24,10 @@ struct SettingsView: View {
             // as Finder's Settings ▸ Sidebar has.
             Tab("Sidebar", systemImage: "sidebar.left", value: Pane.sidebar) {
                 SidebarSettings(model: model)
+            }
+            // With the symbol of the toolbar's Import Document….
+            Tab("Import", systemImage: "square.and.arrow.down", value: Pane.importing) {
+                ImportSettings(model: model)
             }
             Tab("Citations", systemImage: "quote.opening", value: Pane.citations) {
                 CitationSettings()
@@ -245,6 +249,21 @@ private struct SidebarSettings: View {
             }
         }
         .padding(.leading, 20)
+    }
+}
+
+/// Settings ▸ Import: the Tier imported documents go into, as Calendar's Default Calendar is where new
+/// events go.
+private struct ImportSettings: View {
+    @Bindable var model: CollectionModel
+
+    var body: some View {
+        Picker("Default Tier:", selection: $model.studySettings.defaultTier) {
+            ForEach(IRDecks.tierNames, id: \.self) { Text($0) }
+        }
+        .fixedSize()
+        .padding(20)
+        .frame(width: 360)
     }
 }
 

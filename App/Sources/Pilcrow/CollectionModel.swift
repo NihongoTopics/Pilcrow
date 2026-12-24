@@ -101,7 +101,7 @@ final class CollectionModel {
     var collapsedSidebarSections = BrowserModel.SidebarOption.saved("collapsedSidebarSections") {
         didSet { BrowserModel.SidebarOption.save(collapsedSidebarSections, "collapsedSidebarSections") }
     }
-    /// Settings ▸ General's study settings, the collection's (IRStudySettings):
+    /// Settings ▸ General's and Import's study settings, the collection's (IRStudySettings):
     /// read as it opens, and written as they change, so a copy takes them to
     /// Anki and another Mac. The study window follows a change in Postpone
     /// Automatically at once, from its next answer, and the decks a change in
@@ -181,6 +181,8 @@ final class CollectionModel {
         set { studySettings.postponeLeeches = min(max(newValue, 1), 999) }
     }
     var autoPostpone: IRAutoPostpone { studySettings.autoPostpone }
+    /// Settings ▸ Import's Default Tier, as its deck: where a document's cards go that has no Tier yet.
+    var defaultTierDeck: Int64? { deckIDs["\(IRDecks.root)::\(studySettings.defaultTier)"] }
     /// The studied deck's subdecks' limits from their deck options.
     private(set) var baseLimits: [Int64: DailyLimits] = [:]
     /// Each deck's cards left to study today (StudyLimits.today), as of the
@@ -366,7 +368,7 @@ final class CollectionModel {
         browser.open(.document(last))
     }
 
-    /// Imports a file or web page as an IR2 document into Tier 8, one new card
+    /// Imports a file or web page as an IR2 document into the default Tier, one new card
     /// per paragraph in reading order (DocumentImport). Returns its ID, or
     /// why it couldn't be imported, to tell the user.
     private func importDocument(from url: URL) async -> Result<String, AlertText> {
@@ -374,7 +376,7 @@ final class CollectionModel {
         // the Page" leaves its address to the message.
         let title = url.isFileURL ? "Couldn’t import “\(url.lastPathComponent)”"
             : "Couldn’t import the page from \(url.host() ?? "the web")"
-        guard let store, let tier = IRDecks.tiers.last, let deckID = deckIDs[tier] else {
+        guard let store, let deckID = defaultTierDeck else {
             return .failure(AlertText(title: title, message: "No collection is open."))
         }
         importing += 1

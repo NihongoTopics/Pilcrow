@@ -894,11 +894,11 @@ final class BrowserModel {
 
     /// File ▸ Make Missing Paragraph Cards: a new paragraph card for each paragraph of the document
     /// that has content and no paragraph card (IRStore.makeMissingParagraphNotes), in its Tier, or in
-    /// Tier 8, where import puts a document, if it has no cards. The documents, the list and the page
+    /// the default Tier, as import does, if it has no cards. The documents, the list and the page
     /// are read again. If it can't, an alert says why.
     func makeMissingParagraphCards() async {
         guard let store, canMakeMissingCards, let document = shownDocument,
-            let tier = deck(of: [document]) ?? tierDecks.last.flatMap({ $0 })
+            let tier = deck(of: [document]) ?? collection.defaultTierDeck
         else { return }
         do {
             let html = try await inBackground { try store.document(document.id) }

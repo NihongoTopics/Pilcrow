@@ -55,17 +55,17 @@ let sharedFiles: Set = [
 /// what it leaves out of them.
 func contents(_ folder: String = "", except kept: Set<String>) -> [String] {
     let names = try! FileManager.default.contentsOfDirectory(atPath: "\(Context.packageDirectory)/Sources/\(folder)")
-    return names.filter { !kept.contains($0) }.map { folder.isEmpty ? $0 : "\(folder)/\($0)" }
+    return names.sorted().filter { !kept.contains($0) }.map { folder.isEmpty ? $0 : "\(folder)/\($0)" }
 }
 
 /// The core's library, or another folder's, as a Linux cross build for ARM needs.
 let coreLibrary = LinkerSetting.unsafeFlags(["-L", Context.environment["PILCROW_BRIDGE_DIR"] ?? bridgeLibDir])
 
 /// Makes the app and AnkiCore of the Mac's files and the platform's own.
-func use(app name: String, core coreName: String) {
+@MainActor func use(app name: String, core coreName: String) {
     app.name = name
     app.path = "Sources"
-    app.sources = sharedFiles.map { "Pilcrow/\($0)" } + ["PilcrowDesktop", name]
+    app.sources = sharedFiles.sorted().map { "Pilcrow/\($0)" } + ["PilcrowDesktop", name]
     app.exclude = contents(except: ["Pilcrow", "PilcrowDesktop", name]) + contents("Pilcrow", except: sharedFiles)
     app.dependencies += ["SwiftUI", "WebKit"]
     core.path = "Sources"

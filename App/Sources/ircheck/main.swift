@@ -974,6 +974,12 @@ check(recent.paragraphs.prefix(2).map(\.card.id) == [recentP2.card.id, recentP1.
 check(recent.cards.contains { $0.id == yesterdaysCards[0] } && !recent.cards.contains { $0.id == yesterdaysCards[1] }
     && !recent.cards.contains { historyIDs.contains($0.id) },
     "Recently Studied holds a card studied yesterday, and none last studied before")
+var threeDays = IRStudySettings()
+threeDays.recentDays = 3
+try store.media.setStudySettings(threeDays)
+check(try store.recentlyStudied().cards.contains { $0.id == yesterdaysCards[1] },
+    "Recently Studied covers as many days as its setting")
+try store.media.setStudySettings(IRStudySettings())
 let recentTimes = recent.paragraphs.prefix(2).compactMap { recent.lastStudied[$0.id] }
 let recentPage = try store.contents(of: docID).paragraphs
 let recentListed = try store.list(of: [listed[0]], onlyTheirCards: true)

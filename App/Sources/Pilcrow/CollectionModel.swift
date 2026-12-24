@@ -101,7 +101,7 @@ final class CollectionModel {
     var collapsedSidebarSections = BrowserModel.SidebarOption.saved("collapsedSidebarSections") {
         didSet { BrowserModel.SidebarOption.save(collapsedSidebarSections, "collapsedSidebarSections") }
     }
-    /// Settings ▸ General's and Import's study settings, the collection's (IRStudySettings):
+    /// Settings ▸ General's, Sidebar's and Import's study settings, the collection's (IRStudySettings):
     /// read as it opens, and written as they change, so a copy takes them to
     /// Anki and another Mac. The study window follows a change in Postpone
     /// Automatically at once, from its next answer, and the decks a change in
@@ -113,6 +113,7 @@ final class CollectionModel {
                 try? Self.media.setStudySettings(studySettings)
             }
             review?.autoPostpone = autoPostpone
+            if day != nil, studySettings.recentDays != oldValue.recentDays { Task { await browser.reload() } }
             // Once the day's limits are written; opening the collection writes them itself.
             if day != nil, studySettings.baseMultiplier != oldValue.baseMultiplier
                 || studySettings.healthExponent != oldValue.healthExponent {
@@ -181,6 +182,11 @@ final class CollectionModel {
         set { studySettings.postponeLeeches = min(max(newValue, 1), 999) }
     }
     var autoPostpone: IRAutoPostpone { studySettings.autoPostpone }
+    /// How many days Recently Studied covers, today the first, from 1 to 365.
+    var recentDays: Int {
+        get { studySettings.recentDays }
+        set { studySettings.recentDays = min(max(newValue, 1), 365) }
+    }
     /// Settings ▸ Import's Default Tier, as its deck: where a document's cards go that has no Tier yet.
     var defaultTierDeck: Int64? { deckIDs["\(IRDecks.root)::\(studySettings.defaultTier)"] }
     /// The studied deck's subdecks' limits from their deck options.

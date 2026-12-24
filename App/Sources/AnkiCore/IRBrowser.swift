@@ -890,13 +890,14 @@ extension IRStore {
         return list
     }
 
-    /// The cards studied today and yesterday, by Anki's days (its search rated:2, which finds
-    /// answers, not a due date given), the last studied first; and the paragraph cards they stand
+    /// The cards studied in the last days, as many as Settings ▸ Sidebar has it cover, by Anki's days
+    /// (its search rated:2 for today and yesterday, which finds answers, not a due date given), the last
+    /// studied first; and the paragraph cards they stand
     /// for, each where the first of its cards comes, with when that was. A card whose paragraph
     /// card is gone has none to list.
     public func recentlyStudied() throws -> IRList {
         let times = try lastStudies()
-        let studied = try browserCards(backend.cards(matching: "rated:2 \(Self.notesSearch)"))
+        let studied = try browserCards(backend.cards(matching: "rated:\(media.studySettings.recentDays) \(Self.notesSearch)"))
             .compactMap { card in times[card.id].map { (card, $0) } }.sorted { $0.1 > $1.1 }
         var paragraphs: [IRListParagraph] = []
         var cards: [IRBrowserCard] = []

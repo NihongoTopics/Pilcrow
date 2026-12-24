@@ -215,15 +215,26 @@ private struct NumberField: View {
 /// The titles line up after symbols of different widths, as the sidebar's own do: each label
 /// reserves the width of the widest symbol, Collection's books (19 points at this size), and
 /// centers each symbol in it, as the sidebar centers its own. Outside a sidebar, SwiftUI starts
-/// each title where its symbol ends (macOS 27, 2026-12-07).
+/// each title where its symbol ends (macOS 27, 2026-12-07). Under them, the days Recently Studied covers.
 private struct SidebarSettings: View {
-    let model: CollectionModel
+    @Bindable var model: CollectionModel
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Show these items in the sidebar:")
             checkboxes(BrowserModel.SidebarOption.rows)
             checkboxes(BrowserModel.SidebarOption.sections)
+            Divider()
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text("Recently Studied covers:")
+                    NumberField("Recently Studied covers:", value: $model.recentDays, in: 1...365)
+                    Text(model.recentDays == 1 ? "day" : "days")
+                }
+                Text("Today counts as one day.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
         }
         .labelReservedIconWidth(20)
         .padding(20)
